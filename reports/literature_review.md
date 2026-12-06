@@ -27,17 +27,12 @@ This review surveys peer-reviewed and preprint literature across post-quantum Tr
 
 3. **Kwiatkowski, K., Kampanakis, P., Westerbaan, B. E., & Stebila, D. (IETF RFC 10024)**
    - **Title:** *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*
-   - **Publication Date:** August 2026 (Standards Track; formerly `draft-ietf-tls-ecdhe-mlkem`)
-   - **URL:** `https://www.rfc-editor.org/info/rfc10024`
-   - **Contributions:** Standardizes `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` hybrid key-exchange codepoints for TLS 1.3, directly matching the three hybrid groups probed by the upstream Q-Day India scanner.
+   - **Publication Date:** August 2026 (Proposed Standard; formerly `draft-ietf-tls-ecdhe-mlkem`)
+   - **DOI / URL:** `https://doi.org/10.17487/RFC10024` | `https://www.rfc-editor.org/info/rfc10024`
+   - **Contributions:** Standardizes `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` hybrid key-exchange codepoints for TLS 1.3, matching the three hybrid groups probed by the upstream Q-Day India scanner.
    - **Limitations:** Covers TLS 1.3 key agreement only; does not address post-quantum authentication (certificates) or TLS 1.2 legacy stacks.
 
-4. **Department of Science and Technology (DST) Task Force, Government of India**
-   - **Title:** *Implementation of Quantum Safe Ecosystem in India* (under the National Quantum Mission; chaired by Dr. R. Upadhyay)
-   - **Publication Date:** February 2026
-   - **URL:** `https://dst.gov.in` (reported via DST/NQM policy summaries and DSCI/TEC subgroup outputs)
-   - **Contributions:** Establishes India's national transition roadmap, recommending Critical Information Infrastructure (CII) migration milestones starting 2027 toward completion by 2029 and broader digital ecosystem adoption by 2033, alongside Cryptographic Bill of Materials (CBOM) practices.
-   - **Limitations:** Policy roadmap timelines do not specify empirical telemetry protocols or statistical uncertainty quantification for national readiness tracking.
+*(Note: A secondary policy summary of India's National Quantum Mission / DST Task Force was initially inspected via search snippets, but excluded from the verified primary bibliography because `dst.gov.in` failed TLS certificate chain verification during direct inspection and no primary PDF or DOI was directly opened; see `reports/reference_verification.md`.)*
 
 ---
 
@@ -46,7 +41,7 @@ This review surveys peer-reviewed and preprint literature across post-quantum Tr
 5. **Sikeridis, D., Kampanakis, P., & Devetsikiotis, M.**
    - **Title:** *Post-Quantum Authentication in TLS 1.3: A Performance Study*; and *Assessing the Overhead of Post-Quantum Cryptography in TLS 1.3 and SSH*
    - **Publication Date:** February 2020 (NDSS 2020); December 2020 (CoNEXT 2020)
-   - **URL / DOI:** `https://www.ndss-symposium.org/ndss-paper/post-quantum-authentication-in-tls-1-3-a-performance-study/` | `https://doi.org/10.1145/3386367.3431305`
+   - **URL / DOIs:** `https://doi.org/10.14722/ndss.2020.24203` | `https://doi.org/10.1145/3386367.3431305`
    - **Contributions:** Early experimental characterization of post-quantum key exchange and certificate-chain authentication overheads (handshake size, fragmentation, connection latency) in TLS 1.3.
    - **Limitations:** Controlled lab/testbed evaluations conducted prior to NIST FIPS 203–205 finalization and wide CDN hybrid rollout; does not analyze live internet measurement missingness.
 

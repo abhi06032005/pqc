@@ -1,4 +1,4 @@
-"""Experiment B: Global sensitivity analysis and rank stability of the HNDL risk score."""
+"""Experiment B: Global sensitivity analysis, QMC Sobol convergence, and rank stability."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy.stats import kendalltau, spearmanr
+from scipy.stats import kendalltau, sobol_indices, spearmanr, uniform
 
 from scripts.common import (
     MASTER_PATH,
@@ -14,7 +14,6 @@ from scripts.common import (
     RESULTS,
     SECTOR_DEFAULTS,
     SECTOR_WEIGHTS,
-    compute_hndl_from_params,
     recompute_grade,
     recompute_hndl,
     truth,
@@ -22,15 +21,13 @@ from scripts.common import (
 
 RNG_SEED = 20261206
 MC_REPS = 2000
-SOBOL_BASE_N = 4096
+SOBOL_N_POW2 = 4096
+SOBOL_CONVERGENCE_GRID = [512, 1024, 2048, 4096]
+SOBOL_BOOT_RESAMPLES = 500
 
 
 def jaccard_top_k(scores_a: np.ndarray, scores_b: np.ndarray, k: int) -> float:
-    """Compute tie-aware Jaccard overlap among highest-risk top-k indices.
-
-    To avoid arbitrary ordering on exact score ties, we rank deterministically by
-    (-score, index) and also measure tie-boundary sensitivity separately.
-    """
+    """Compute tie-deterministic Jaccard overlap among highest-risk top-k indices."""
     if len(scores_a) == 0:
         return float("nan")
     k_eff = min(k, len(scores_a))
@@ -46,50 +43,6 @@ def safe_corr(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     rho = float(spearmanr(a, b).statistic)
     tau = float(kendalltau(a, b, variant="b").statistic)
     return (rho, tau)
-
-
-def score_dataframe(
-    df: pd.DataFrame,
-    shelf_override: dict[str, float] | np.ndarray | None = None,
-    sector_weights: dict[str, float] | None = None,
-    exposure_map: dict[str | None, float] | None = None,
-    alpha: float = 0.6,
-    shelf_cap_years: float = 25.0,
-    cert_auth_penalty: float = 0.0,
-    kex_only_grade_override: bool = False,
-) -> np.ndarray:
-    """Vectorized / exact HNDL scoring over a reachable DataFrame under specified parameters."""
-    weights = sector_weights if sector_weights is not None else SECTOR_WEIGHTS
-    if exposure_map is None:
-        exp_map = {"A+": 0.0, "A": 0.0, "B": 0.3, "C": 1.0, "D": 1.0, "F": 1.0}
-    else:
-        exp_map = exposure_map
-
-    if kex_only_grade_override:
-        # Separate cert-validity fail gate from KEX exposure:
-        # if default_pq is True and pq_only is True, exposure=0 even if cert_valid=False
-        grades = df["_kex_only_grade"].tolist()
-    else:
-        grades = df["grade"].tolist()
-
-    sectors = df["sector"].tolist()
-    if isinstance(shelf_override, np.ndarray):
-        shelves = shelf_override.tolist()
-    elif isinstance(shelf_override, dict):
-        shelves = [shelf_override.get(s, float(SECTOR_DEFAULTS.get(s, 10))) for s in sectors]
-    else:
-        shelves = pd.to_numeric(df["shelf_life_years"], errors="coerce").tolist()
-
-    out = np.empty(len(df), dtype=float)
-    for idx, (g, sec, sh) in enumerate(zip(grades, sectors, shelves)):
-        e = float(exp_map.get(g, 0.0))
-        if cert_auth_penalty > 0.0:
-            # All measured public endpoints currently use classical RSA/ECDSA certs
-            e = min(1.0, e + cert_auth_penalty * (1.0 - e))
-        shelf_term = max(0.0, min(1.0, float(sh) / float(shelf_cap_years)))
-        w = float(weights.get(sec, weights.get("other", 0.5)))
-        out[idx] = math.floor(100.0 * e * (alpha * shelf_term + (1.0 - alpha) * w) + 0.5)
-    return out
 
 
 def compute_kex_only_grade(row: pd.Series) -> str:
@@ -111,44 +64,41 @@ def compute_kex_only_grade(row: pd.Series) -> str:
     return "D"
 
 
-def saltelli_sobol(reachable: pd.DataFrame, base_n: int = SOBOL_BASE_N, seed: int = RNG_SEED) -> pd.DataFrame:
-    """Compute first-order (S_i) and total-order (S_Ti) Sobol variance indices.
+def score_dataframe(
+    df: pd.DataFrame,
+    shelf_override: dict[str, float] | np.ndarray | None = None,
+    sector_weights: dict[str, float] | None = None,
+    exposure_map: dict[str | None, float] | None = None,
+    alpha: float = 0.6,
+    shelf_cap_years: float = 25.0,
+    cert_auth_penalty: float = 0.0,
+    kex_only_grade_override: bool = False,
+) -> np.ndarray:
+    """Exact HNDL scoring over a reachable DataFrame under specified global assumptions."""
+    weights = sector_weights if sector_weights is not None else SECTOR_WEIGHTS
+    exp_map = exposure_map if exposure_map is not None else {"A+": 0.0, "A": 0.0, "B": 0.3, "C": 1.0, "D": 1.0, "F": 1.0}
+    grades = df["_kex_only_grade"].tolist() if kex_only_grade_override else df["grade"].tolist()
+    sectors = df["sector"].tolist()
+    if isinstance(shelf_override, np.ndarray):
+        shelves = shelf_override.tolist()
+    elif isinstance(shelf_override, dict):
+        shelves = [shelf_override.get(s, float(SECTOR_DEFAULTS.get(s, 10))) for s in sectors]
+    else:
+        shelves = pd.to_numeric(df["shelf_life_years"], errors="coerce").tolist()
 
-    Parameters varied globally across plausible / hypothetical stress ranges:
-      1. shelf_scale: multiplier on assumed confidentiality lifetime [0.5, 2.0] (with cap=50)
-      2. weight_spread: interpolation between equal weights (0.0) and baseline sector weights (1.0) vs amplified (1.5)
-      3. alpha: weight on shelf-life vs sector weight [0.0, 1.0]
-      4. exp_A: residual exposure for grade A (legacy TLS still accepted) [0.0, 0.3]
-      5. exp_B: exposure for grade B (PQ supported, classical default) [0.3, 1.0]
-      6. cert_penalty: classical certificate authentication risk penalty [0.0, 0.5]
-    Outputs decomposed:
-      - Mean HNDL of exposed sites (grade B/C/D/F)
-      - Mean HNDL across all reachable sites
-      - Sector-level rank spread (variance of government minus banking priority gap)
-    """
-    rng = np.random.default_rng(seed)
-    bounds = np.array(
-        [
-            [0.5, 2.0],   # shelf_scale (cap=50 so government/healthcare can vary above 25y)
-            [0.0, 1.5],   # sector_weight_contrast (0=uniform 0.5, 1=baseline, 1.5=amplified contrast)
-            [0.0, 1.0],   # alpha (shelf vs sector weight)
-            [0.0, 0.3],   # exp_A (legacy TLS downgrade exposure)
-            [0.3, 1.0],   # exp_B (default classical despite PQ support)
-            [0.0, 0.5],   # cert_auth_penalty (all WebPKI certs remain classical)
-        ]
-    )
-    names = [
-        "shelf_life_scale",
-        "sector_weight_contrast",
-        "alpha_shelf_vs_sector",
-        "exposure_grade_A_legacy",
-        "exposure_grade_B_nondefault",
-        "classical_cert_auth_penalty",
-    ]
-    k = len(names)
-    a = rng.uniform(bounds[:, 0], bounds[:, 1], size=(base_n, k))
-    b = rng.uniform(bounds[:, 0], bounds[:, 1], size=(base_n, k))
+    out = np.empty(len(df), dtype=float)
+    for idx, (g, sec, sh) in enumerate(zip(grades, sectors, shelves)):
+        e = float(exp_map.get(g, 0.0))
+        if cert_auth_penalty > 0.0:
+            e = min(1.0, e + cert_auth_penalty * (1.0 - e))
+        shelf_term = max(0.0, min(1.0, float(sh) / float(shelf_cap_years)))
+        w = float(weights.get(sec, weights.get("other", 0.5)))
+        out[idx] = math.floor(100.0 * e * (alpha * shelf_term + (1.0 - alpha) * w) + 0.5)
+    return out
 
+
+def compute_sobol_qmc(reachable: pd.DataFrame, seed: int = RNG_SEED) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Compute QMC Sobol indices via scipy.stats.sobol_indices across convergence grid."""
     sectors_arr = reachable["sector"].to_numpy()
     grades_arr = reachable["grade"].to_numpy()
     base_shelf = pd.to_numeric(reachable["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
@@ -157,83 +107,85 @@ def saltelli_sobol(reachable: pd.DataFrame, base_n: int = SOBOL_BASE_N, seed: in
     gov_mask = sectors_arr == "government"
     bank_mask = sectors_arr == "banking"
 
-    def eval_matrix(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        y_all = np.empty(len(mat), dtype=float)
-        y_exp = np.empty(len(mat), dtype=float)
-        y_gap = np.empty(len(mat), dtype=float)
-        for i, (sc, wc, al, e_a, e_b, cp) in enumerate(mat):
-            e_vec = np.where(
-                grades_arr == "A+",
-                0.0,
-                np.where(grades_arr == "A", e_a, np.where(grades_arr == "B", e_b, 1.0)),
-            )
-            e_vec = np.minimum(1.0, e_vec + cp * (1.0 - e_vec))
-            sh_term = np.clip((base_shelf * sc) / 50.0, 0.0, 1.0)
-            w_term = np.clip(0.5 + wc * (base_w - 0.5), 0.1, 1.0)
-            scores = 100.0 * e_vec * (al * sh_term + (1.0 - al) * w_term)
-            y_all[i] = scores.mean()
-            y_exp[i] = scores[exposed_mask].mean()
-            y_gap[i] = scores[gov_mask].mean() - scores[bank_mask].mean()
-        return y_all, y_exp, y_gap
+    names = [
+        "shelf_life_scale",
+        "sector_weight_contrast",
+        "alpha_shelf_vs_sector",
+        "exposure_grade_A_legacy",
+        "exposure_grade_B_nondefault",
+        "classical_cert_auth_penalty",
+    ]
+    dists = [
+        uniform(loc=0.5, scale=1.5),  # [0.5, 2.0]
+        uniform(loc=0.0, scale=1.5),  # [0.0, 1.5]
+        uniform(loc=0.0, scale=1.0),  # [0.0, 1.0]
+        uniform(loc=0.0, scale=0.3),  # [0.0, 0.3]
+        uniform(loc=0.3, scale=0.7),  # [0.3, 1.0]
+        uniform(loc=0.0, scale=0.5),  # [0.0, 0.5]
+    ]
+    outputs = ["all_reachable_mean_hndl", "exposed_sites_mean_hndl", "gov_minus_banking_hndl_gap"]
 
-    ya_all, ya_exp, ya_gap = eval_matrix(a)
-    yb_all, yb_exp, yb_gap = eval_matrix(b)
+    e_base = np.where(np.isin(grades_arr, ["C", "D", "F"]), 1.0, 0.0)[:, None]
+    is_a = (grades_arr == "A")[:, None]
+    is_b = (grades_arr == "B")[:, None]
 
+    def sobol_func(x: np.ndarray) -> np.ndarray:
+        sc, wc, al, ea, eb, cp = x[0], x[1], x[2], x[3], x[4], x[5]
+        e_mat = e_base + is_a * ea[None, :] + is_b * eb[None, :]
+        e_mat = np.minimum(1.0, e_mat + cp[None, :] * (1.0 - e_mat))
+        sh_mat = np.clip((base_shelf[:, None] * sc[None, :]) / 50.0, 0.0, 1.0)
+        w_mat = np.clip(0.5 + wc[None, :] * (base_w[:, None] - 0.5), 0.1, 1.0)
+        scores = 100.0 * e_mat * (al[None, :] * sh_mat + (1.0 - al[None, :]) * w_mat)
+        return np.vstack(
+            [
+                scores.mean(axis=0),
+                scores[exposed_mask].mean(axis=0),
+                scores[gov_mask].mean(axis=0) - scores[bank_mask].mean(axis=0),
+            ]
+        )
+
+    conv_rows = []
+    final_res = None
+    for n_qmc in SOBOL_CONVERGENCE_GRID:
+        res = sobol_indices(func=sobol_func, n=n_qmc, dists=dists, rng=np.random.default_rng(seed))
+        for out_idx, out_name in enumerate(outputs):
+            for p_idx, p_name in enumerate(names):
+                conv_rows.append(
+                    {
+                        "n_qmc": n_qmc,
+                        "output_quantity": out_name,
+                        "parameter": p_name,
+                        "first_order_Si": round(float(res.first_order[out_idx, p_idx]), 4),
+                        "total_order_STi": round(float(res.total_order[out_idx, p_idx]), 4),
+                    }
+                )
+        if n_qmc == SOBOL_N_POW2:
+            final_res = res
+
+    assert final_res is not None
+    boot = final_res.bootstrap(confidence_level=0.95, n_resamples=SOBOL_BOOT_RESAMPLES)
     sobol_rows = []
-    for target_name, ya, yb, idx_out in [
-        ("all_reachable_mean_hndl", ya_all, yb_all, 0),
-        ("exposed_sites_mean_hndl", ya_exp, yb_exp, 1),
-        ("gov_minus_banking_hndl_gap", ya_gap, yb_gap, 2),
-    ]:
-        var_y = float(np.var(np.concatenate([ya, yb]), ddof=1))
-        for j, pname in enumerate(names):
-            ab_j = a.copy()
-            ab_j[:, j] = b[:, j]
-            yab = eval_matrix(ab_j)[idx_out]
-            # Jansen (1999) / Saltelli et al. (2010) estimators for S_i and S_Ti
-            s_i = float(np.mean(yb * (yab - ya)) / var_y) if var_y > 0 else 0.0
-            s_ti = float(0.5 * np.mean((ya - yab) ** 2) / var_y) if var_y > 0 else 0.0
+    for out_idx, out_name in enumerate(outputs):
+        for p_idx, p_name in enumerate(names):
             sobol_rows.append(
                 {
-                    "output_quantity": target_name,
-                    "parameter": pname,
-                    "first_order_Si": round(s_i, 4),
-                    "total_order_STi": round(s_ti, 4),
+                    "output_quantity": out_name,
+                    "parameter": p_name,
+                    "first_order_Si": round(float(final_res.first_order[out_idx, p_idx]), 4),
+                    "first_order_ci95_low": round(float(boot.first_order.confidence_interval.low[out_idx, p_idx]), 4),
+                    "first_order_ci95_high": round(float(boot.first_order.confidence_interval.high[out_idx, p_idx]), 4),
+                    "total_order_STi": round(float(final_res.total_order[out_idx, p_idx]), 4),
+                    "total_order_ci95_low": round(float(boot.total_order.confidence_interval.low[out_idx, p_idx]), 4),
+                    "total_order_ci95_high": round(float(boot.total_order.confidence_interval.high[out_idx, p_idx]), 4),
                 }
             )
-    return pd.DataFrame(sobol_rows)
+    return pd.DataFrame(sobol_rows), pd.DataFrame(conv_rows)
 
 
-def run_sensitivity_analysis() -> dict[str, object]:
-    """Run Experiment B on latest snapshot reachable cohort and verify exact baseline reproduction."""
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    df = pd.read_csv(MASTER_PATH, keep_default_na=True, low_memory=False)
-    df["_reachable"] = df["reachable"].map(truth)
-
-    # Exact verification across all 3,918 rows
-    recomputed_g = df.apply(recompute_grade, axis=1)
-    recomputed_r = df.apply(recompute_hndl, axis=1)
-    grade_mismatch = int((df["grade"].fillna("<null>") != recomputed_g.fillna("<null>")).sum())
-    hndl_mismatch = int((pd.to_numeric(df["hndl_risk"], errors="coerce") != recomputed_r).sum())
-    if grade_mismatch != 0 or hndl_mismatch != 0:
-        raise RuntimeError(f"Baseline HNDL reproduction mismatch: grade={grade_mismatch}, hndl={hndl_mismatch}")
-
-    latest_id = str(df["source_snapshot_id"].max())
-    latest_reach = df[(df["source_snapshot_id"] == latest_id) & df["_reachable"]].copy().reset_index(drop=True)
-    latest_reach["_kex_only_grade"] = latest_reach.apply(compute_kex_only_grade, axis=1)
+def build_deterministic_scenarios(latest_reach: pd.DataFrame) -> list[dict[str, object]]:
+    """Construct internally consistent deterministic scenarios with explicit assumption tags."""
     base_scores = pd.to_numeric(latest_reach["hndl_risk"], errors="coerce").to_numpy(dtype=float)
-    exposed_mask = base_scores > 0  # Grade B/C/D/F sites (non-zero baseline HNDL)
-
-    base_sector_df = (
-        latest_reach.assign(_score=base_scores)
-        .groupby("sector")["_score"]
-        .mean()
-        .reindex(sorted(SECTOR_DEFAULTS.keys() - {"other"}))
-    )
-    base_sector_ranks = base_sector_df.rank(ascending=False, method="average")
-
-    # Define deterministic scenarios with explicit justification tags
-    scenarios: list[dict[str, object]] = [
+    return [
         {
             "scenario_id": "baseline_upstream",
             "category": "baseline",
@@ -243,7 +195,7 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "shelf_uniform_10y",
             "category": "hypothetical_sensitivity",
-            "justification": "Removes unverified per-sector retention differences (uniform 10y shelf life).",
+            "justification": "Hypothetical: sets uniform 10y retention across all sectors.",
             "scores": score_dataframe(latest_reach, shelf_override={s: 10.0 for s in SECTOR_DEFAULTS}),
         },
         {
@@ -270,7 +222,7 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "shelf_short_horizon",
             "category": "hypothetical_sensitivity",
-            "justification": "Halves assumed shelf-life durations to test compression sensitivity.",
+            "justification": "Hypothetical: halves assumed shelf-life durations to test compression sensitivity.",
             "scores": score_dataframe(
                 latest_reach,
                 shelf_override={s: max(1.0, 0.5 * v) for s, v in SECTOR_DEFAULTS.items()},
@@ -279,13 +231,13 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "weights_equal_0.5",
             "category": "hypothetical_sensitivity",
-            "justification": "Neutralizes subjective sector weights (all sectors w_s=0.5).",
+            "justification": "Hypothetical: neutralizes sector importance weights (all w_s=0.5).",
             "scores": score_dataframe(latest_reach, sector_weights={s: 0.5 for s in SECTOR_WEIGHTS}),
         },
         {
-            "scenario_id": "weights_dst_cii_binary",
-            "category": "literature_motivated",
-            "justification": "India DST NQM (Feb 2026) Critical Information Infrastructure binary tiering (CII sectors=1.0, non-CII=0.25).",
+            "scenario_id": "weights_cii_binary",
+            "category": "hypothetical_sensitivity",
+            "justification": "Hypothetical CII binary tiering (gov/health/bank/ins/brok/pay/tel=1.0, edu/ecom/media=0.25).",
             "scores": score_dataframe(
                 latest_reach,
                 sector_weights={
@@ -306,7 +258,7 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "weights_pii_commerce_telecom_elevated",
             "category": "hypothetical_sensitivity",
-            "justification": "Hypothetical scenario elevating telecom (0.9) and ecommerce (0.8) PII/payment risk.",
+            "justification": "Hypothetical: elevates telecom (0.9), ecommerce (0.8), and payments (1.0) weights.",
             "scores": score_dataframe(
                 latest_reach,
                 sector_weights={**SECTOR_WEIGHTS, "telecom": 0.9, "ecommerce": 0.8, "payments": 1.0},
@@ -315,19 +267,19 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "weights_alpha_1_shelf_only",
             "category": "hypothetical_sensitivity",
-            "justification": "Pure Mosca confidentiality shelf-life weighting (alpha=1.0, sector weight=0.0).",
+            "justification": "Hypothetical: pure confidentiality shelf-life weighting (alpha=1.0).",
             "scores": score_dataframe(latest_reach, alpha=1.0),
         },
         {
             "scenario_id": "weights_alpha_0_sector_only",
             "category": "hypothetical_sensitivity",
-            "justification": "Pure sector-criticality weighting (alpha=0.0, shelf weight=0.0).",
+            "justification": "Hypothetical: pure sector-criticality weighting (alpha=0.0).",
             "scores": score_dataframe(latest_reach, alpha=0.0),
         },
         {
             "scenario_id": "exposure_no_partial_credit_B",
             "category": "literature_motivated",
-            "justification": "Delgado (2026) / passive-HNDL view: grade B (classical default handshake) carries full passive recording exposure e(B)=1.0.",
+            "justification": "Delgado (2026): passive recording targets default classical handshakes, so e(B)=1.0.",
             "scores": score_dataframe(
                 latest_reach,
                 exposure_map={"A+": 0.0, "A": 0.0, "B": 1.0, "C": 1.0, "D": 1.0, "F": 1.0},
@@ -336,7 +288,7 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "exposure_legacy_A_penalty_0.15",
             "category": "hypothetical_sensitivity",
-            "justification": "Assigns e(A)=0.15 when TLS 1.0/1.1 downgrade probe succeeds alongside PQ default.",
+            "justification": "Hypothetical: assigns e(A)=0.15 when TLS 1.0/1.1 downgrade probe succeeds alongside PQ default.",
             "scores": score_dataframe(
                 latest_reach,
                 exposure_map={"A+": 0.0, "A": 0.15, "B": 0.3, "C": 1.0, "D": 1.0, "F": 1.0},
@@ -345,17 +297,46 @@ def run_sensitivity_analysis() -> dict[str, object]:
         {
             "scenario_id": "exposure_kex_only_decoupled_cert",
             "category": "literature_motivated",
-            "justification": "Decouples certificate-validity fail gate from passive KEX confidentiality exposure (PQ-default sites with invalid certs score e=0).",
+            "justification": "Decouples certificate-validity fail gate from passive HNDL confidentiality exposure.",
             "scores": score_dataframe(latest_reach, kex_only_grade_override=True),
         },
         {
             "scenario_id": "exposure_classical_cert_auth_penalty_0.25",
-            "category": "literature_motivated",
-            "justification": "Includes e_cert=0.25 residual quantum-authentication risk because 100% of sites still use classical RSA/ECDSA certificates (Loizou & Ghadafi 2026).",
+            "category": "hypothetical_sensitivity",
+            "justification": "Hypothetical sensitivity: adds 0.25 classical certificate risk weight reflecting 0% PQC certs (Loizou & Ghadafi 2026).",
             "scores": score_dataframe(latest_reach, cert_auth_penalty=0.25),
         },
     ]
 
+
+def run_sensitivity_analysis() -> dict[str, object]:
+    """Run Experiment B on latest snapshot reachable cohort and verify exact baseline reproduction."""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    df = pd.read_csv(MASTER_PATH, keep_default_na=True, low_memory=False)
+    df["_reachable"] = df["reachable"].map(truth)
+
+    recomputed_g = df.apply(recompute_grade, axis=1)
+    recomputed_r = df.apply(recompute_hndl, axis=1)
+    grade_mismatch = int((df["grade"].fillna("<null>") != recomputed_g.fillna("<null>")).sum())
+    hndl_mismatch = int((pd.to_numeric(df["hndl_risk"], errors="coerce") != recomputed_r).sum())
+    if grade_mismatch != 0 or hndl_mismatch != 0:
+        raise RuntimeError(f"Baseline HNDL reproduction mismatch: grade={grade_mismatch}, hndl={hndl_mismatch}")
+
+    latest_id = str(df["source_snapshot_id"].max())
+    latest_reach = df[(df["source_snapshot_id"] == latest_id) & df["_reachable"]].copy().reset_index(drop=True)
+    latest_reach["_kex_only_grade"] = latest_reach.apply(compute_kex_only_grade, axis=1)
+    base_scores = pd.to_numeric(latest_reach["hndl_risk"], errors="coerce").to_numpy(dtype=float)
+    exposed_mask = base_scores > 0
+
+    base_sector_df = (
+        latest_reach.assign(_score=base_scores)
+        .groupby("sector")["_score"]
+        .mean()
+        .reindex(sorted(SECTOR_DEFAULTS.keys() - {"other"}))
+    )
+    base_sector_ranks = base_sector_df.rank(ascending=False, method="average")
+
+    scenarios = build_deterministic_scenarios(latest_reach)
     scenario_rows = []
     sector_scenario_ranks: dict[str, list[float]] = {s: [] for s in base_sector_df.index}
     for sc in scenarios:
@@ -402,25 +383,19 @@ def run_sensitivity_analysis() -> dict[str, object]:
     scen_df = pd.DataFrame(scenario_rows)
     scen_df.to_csv(RESULTS / "sensitivity_scenarios.csv", index=False)
 
-    # Monte Carlo global parameter ensemble (N=2000 joint perturbations)
+    # Coherent Monte Carlo global parameter ensemble (all sectors evaluated under same theta^(m))
     rng = np.random.default_rng(RNG_SEED)
     mc_site_rho_all, mc_site_tau_all = [], []
     mc_site_rho_exp, mc_site_tau_exp = [], []
     mc_sec_rho, mc_sec_tau = [], []
     mc_sector_ranks: dict[str, list[float]] = {s: [] for s in base_sector_df.index}
-    mc_site_scores_all = np.empty((MC_REPS, len(latest_reach)), dtype=float)
 
     sectors_series = latest_reach["sector"].to_numpy()
     base_shelf_arr = pd.to_numeric(latest_reach["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
 
-    for rep in range(MC_REPS):
-        # Within-sector heterogeneous shelf-life multipliers [0.5, 1.5] per site
+    for _ in range(MC_REPS):
         site_shelf = np.clip(base_shelf_arr * rng.uniform(0.5, 1.5, size=len(latest_reach)), 1.0, 50.0)
-        # Sector weight perturbations +/- 0.25 clipped to [0.1, 1.0]
-        w_draw = {
-            s: float(np.clip(w + rng.uniform(-0.25, 0.25), 0.1, 1.0))
-            for s, w in SECTOR_WEIGHTS.items()
-        }
+        w_draw = {s: float(np.clip(w + rng.uniform(-0.25, 0.25), 0.1, 1.0)) for s, w in SECTOR_WEIGHTS.items()}
         alpha_draw = float(rng.uniform(0.2, 0.8))
         eb_draw = float(rng.uniform(0.3, 1.0))
         ea_draw = float(rng.uniform(0.0, 0.15))
@@ -435,7 +410,6 @@ def run_sensitivity_analysis() -> dict[str, object]:
             shelf_cap_years=cap_draw,
             cert_auth_penalty=cert_draw,
         )
-        mc_site_scores_all[rep] = sc_scores
         r_a, t_a = safe_corr(base_scores, sc_scores)
         r_e, t_e = safe_corr(base_scores[exposed_mask], sc_scores[exposed_mask])
         mc_site_rho_all.append(r_a)
@@ -451,7 +425,6 @@ def run_sensitivity_analysis() -> dict[str, object]:
         for sec_name, rv in s_ranks.items():
             mc_sector_ranks[str(sec_name)].append(float(rv))
 
-    # Build sector rank stability table
     sec_rank_rows = []
     for sec in base_sector_df.index:
         mc_r = np.array(mc_sector_ranks[sec], dtype=float)
@@ -474,20 +447,24 @@ def run_sensitivity_analysis() -> dict[str, object]:
     sec_rank_df = pd.DataFrame(sec_rank_rows).sort_values("baseline_rank").reset_index(drop=True)
     sec_rank_df.to_csv(RESULTS / "sensitivity_sector_ranks.csv", index=False)
 
-    # Sobol variance decomposition
-    sobol_df = saltelli_sobol(latest_reach)
+    sobol_df, conv_df = compute_sobol_qmc(latest_reach)
     sobol_df.to_csv(RESULTS / "sensitivity_sobol_indices.csv", index=False)
+    conv_df.to_csv(RESULTS / "sensitivity_sobol_convergence.csv", index=False)
 
-    # Supplementary Grade-B sensitivity check on snapshot 2026-10-26 (max Grade B count = 7)
+    # Check maximum convergence drift from n=2048 to n=4096
+    c2048 = conv_df[conv_df["n_qmc"] == 2048].set_index(["output_quantity", "parameter"])
+    c4096 = conv_df[conv_df["n_qmc"] == 4096].set_index(["output_quantity", "parameter"])
+    max_si_drift = float(np.max(np.abs(c4096["first_order_Si"] - c2048["first_order_Si"])))
+    max_sti_drift = float(np.max(np.abs(c4096["total_order_STi"] - c2048["total_order_STi"])))
+
     s3_reach = df[(df["source_snapshot_id"] == "2026-10-26") & df["_reachable"]].copy().reset_index(drop=True)
-    s3_reach["_kex_only_grade"] = s3_reach.apply(compute_kex_only_grade, axis=1)
     s3_base = pd.to_numeric(s3_reach["hndl_risk"], errors="coerce").to_numpy(dtype=float)
     s3_no_b_credit = score_dataframe(
         s3_reach,
         exposure_map={"A+": 0.0, "A": 0.0, "B": 1.0, "C": 1.0, "D": 1.0, "F": 1.0},
     )
     s3_b_mask = s3_reach["grade"] == "B"
-    s3_rho_all, s3_tau_all = safe_corr(s3_base, s3_no_b_credit)
+    s3_rho_all, _ = safe_corr(s3_base, s3_no_b_credit)
     s3_exp_mask = s3_base > 0
     s3_rho_exp, s3_tau_exp = safe_corr(s3_base[s3_exp_mask], s3_no_b_credit[s3_exp_mask])
 
@@ -528,9 +505,11 @@ def run_sensitivity_analysis() -> dict[str, object]:
             round(float(np.percentile(mc_sec_tau, 5)), 4),
             round(float(np.percentile(mc_sec_tau, 95)), 4),
         ],
-        "sobol_top_drivers_exposed_hndl": sobol_df[sobol_df["output_quantity"] == "exposed_sites_mean_hndl"]
+        "sobol_qmc_n": SOBOL_N_POW2,
+        "sobol_convergence_max_drift_2048_to_4096": {"Si": round(max_si_drift, 4), "STi": round(max_sti_drift, 4)},
+        "sobol_top_drivers_all_reachable": sobol_df[sobol_df["output_quantity"] == "all_reachable_mean_hndl"]
         .sort_values("total_order_STi", ascending=False)
-        .head(3)
+        .head(4)
         .to_dict("records"),
         "supplementary_2026_10_26_grade_B_check": {
             "grade_B_count": int(s3_b_mask.sum()),
@@ -549,7 +528,7 @@ def main() -> None:
     summary = run_sensitivity_analysis()
     print(
         f"Sensitivity analysis complete: MC exposed-site Spearman median={summary['mc_site_spearman_exposed_median_p05_p95'][0]}, "
-        f"MC sector Kendall median={summary['mc_sector_kendall_median_p05_p95'][0]}."
+        f"Sobol max drift={summary['sobol_convergence_max_drift_2048_to_4096']}."
     )
 
 

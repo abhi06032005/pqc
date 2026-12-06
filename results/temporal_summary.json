@@ -36,20 +36,52 @@
   "latest_cdn_clustering": {
     "n_reachable": 446,
     "pq_pct": 61.883,
-    "naive_se_pct": 2.302,
-    "icc_by_http_cdn_status": 0.5164,
-    "deff_by_http_cdn_status": 70.5,
-    "n_eff_by_http_cdn_status": 6.33,
-    "cr1_se_by_http_cdn_status_pct": 18.813,
-    "icc_by_edge_server_cluster": 0.5161,
-    "deff_by_edge_server_cluster": 30.694,
-    "n_eff_by_edge_server_cluster": 14.53,
-    "cr1_se_by_edge_server_cluster_pct": 11.712,
-    "icc_by_cert_issuer": 0.2597,
-    "deff_by_cert_issuer": 6.24,
+    "primary_5cdn_shared_srv_singletons": {
+      "k_clusters": 225,
+      "icc": 0.8003,
+      "deff": 19.794,
+      "n_eff": 22.53,
+      "naive_se_pct": 2.302,
+      "cr1_se_pct": 8.29,
+      "ci95_t_low_pct": 45.547,
+      "ci95_t_high_pct": 78.22
+    },
+    "alternative_5cdn_plus_singletons": {
+      "k_clusters": 244,
+      "icc": 0.8421,
+      "deff": 20.398,
+      "n_eff": 21.87,
+      "naive_se_pct": 2.302,
+      "cr1_se_pct": 8.241,
+      "ci95_t_low_pct": 45.65,
+      "ci95_t_high_pct": 78.117
+    },
+    "cautionary_7cdn_status_strata": {
+      "k_clusters": 7,
+      "icc": 0.5164,
+      "deff": 70.5,
+      "n_eff": 6.33,
+      "naive_se_pct": 2.302,
+      "cr1_se_pct": 18.813,
+      "ci95_t_low_pct": 15.85,
+      "ci95_t_high_pct": 100.0
+    },
+    "cert_issuer_clusters": {
+      "k_clusters": 52,
+      "icc": 0.2597,
+      "deff": 6.24,
+      "n_eff": 71.47,
+      "naive_se_pct": 2.302,
+      "cr1_se_pct": 6.026,
+      "ci95_t_low_pct": 49.786,
+      "ci95_t_high_pct": 73.981
+    },
     "r2_sector_only": 0.1975,
     "r2_cdn_status_only": 0.4347,
-    "r2_sector_plus_cdn": 0.4653
+    "r2_sector_plus_cdn": 0.4653,
+    "mcfadden_pseudo_r2_sector_only": 0.1614,
+    "mcfadden_pseudo_r2_cdn_status_only": 0.3973,
+    "mcfadden_pseudo_r2_sector_plus_cdn": 0.4391
   },
   "s2_to_s8_paired_analysis": {
     "matched_both_reachable": 442,
@@ -61,9 +93,9 @@
       3.62,
       8.371
     ],
-    "edge_cluster_bootstrap_ci95_pp": [
-      2.409,
-      14.0
+    "primary_cluster_bootstrap_ci95_pp": [
+      1.93,
+      12.219
     ],
     "naive_exact_binomial_p": 8.67992639541626e-07,
     "excluding_volt_adc_cluster_up": 17,

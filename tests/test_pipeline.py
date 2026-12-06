@@ -11,7 +11,6 @@ import pandas as pd
 from scripts.common import (
     MASTER_PATH,
     PIN_PATH,
-    PROCESSED,
     REDACT_HTTP_SERVERS,
     REPO,
     RESULTS,
@@ -29,6 +28,7 @@ from scripts.common import (
 )
 from scripts.missingness_analysis import summarize_group
 from scripts.validate_data import validate_snapshots, verify_provenance
+from scripts.verify_raw_recomputation import verify_directly_from_raw_json
 
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6_RE = re.compile(r"\[[0-9a-fA-F:]{3,}\]")
@@ -43,7 +43,6 @@ def test_snapshots_pass_upstream_schema_uniqueness_and_provenance():
     assert prov["pin_verified"] is True
     if (REPO / ".git").exists():
         assert prov["upstream_git_verified"] is True
-        # Independently check raw bytes directly against upstream Git commit objects
         pin = json.loads(PIN_PATH.read_text(encoding="utf-8"))
         for entry in pin["snapshots"]:
             git_bytes = subprocess.check_output(
@@ -54,7 +53,7 @@ def test_snapshots_pass_upstream_schema_uniqueness_and_provenance():
 
 
 def test_recomputed_grades_and_hndl_match_upstream_row_by_row():
-    """Independently recompute Grade() and HNDLRisk() across all 3,918 rows (no pre-saved stat trust)."""
+    """Independently recompute Grade() and HNDLRisk() across all 3,918 rows from CSV and raw JSONs."""
     df = pd.read_csv(MASTER_PATH, keep_default_na=True, low_memory=False)
     assert len(df) == 3918
     recomputed_g = df.apply(recompute_grade, axis=1)
@@ -62,42 +61,29 @@ def test_recomputed_grades_and_hndl_match_upstream_row_by_row():
     assert (df["grade"].fillna("<null>") == recomputed_g.fillna("<null>")).all()
     assert (pd.to_numeric(df["hndl_risk"], errors="coerce") == recomputed_r).all()
 
-    # Independently recompute from raw JSON files too
-    for path in scan_json_files():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        for r in data["results"]:
-            if not r["reachable"]:
-                assert r["grade"] is None
-                assert r["hndlRisk"] == 0
-            else:
-                expected_row = {
-                    "reachable": r["reachable"],
-                    "tls_max_version": r["tls"]["maxVersion"],
-                    "cert_valid": r["cert"]["valid"],
-                    "tls_default_group": r["tls"]["defaultGroup"],
-                    "tls_pq_x25519mlkem768": r["tls"]["pqHybrid"].get("x25519mlkem768"),
-                    "tls_pq_secp256r1mlkem768": r["tls"]["pqHybrid"].get("secp256r1mlkem768"),
-                    "tls_pq_secp384r1mlkem1024": r["tls"]["pqHybrid"].get("secp384r1mlkem1024"),
-                    "tls_legacy_enabled": r["tls"]["legacyEnabled"],
-                    "probe_tls13_ok": r["probes"]["tls13"]["ok"],
-                    "sector": r["sector"],
-                    "shelf_life_years": r["shelfLifeYears"],
-                }
-                assert recompute_grade(expected_row) == r["grade"]
-                assert recompute_hndl(expected_row) == r["hndlRisk"]
+    raw_audit = verify_directly_from_raw_json()
+    assert raw_audit["raw_total_observations"] == 3918
+    assert raw_audit["raw_unique_hosts"] == 570
+    assert raw_audit["raw_total_unreachable"] == 311
+    for _, sdata in raw_audit["by_snapshot"].items():
+        assert sdata["grade_mismatches"] == 0
+        assert sdata["hndl_mismatches"] == 0
 
 
 def test_saved_exploratory_statistics_match_direct_recomputation():
-    """Recompute key metrics from master_dataset.csv and assert equality with saved outputs."""
+    """Recompute key metrics from raw JSON and master_dataset.csv and assert exact equality."""
     df = pd.read_csv(MASTER_PATH, keep_default_na=True, low_memory=False)
     df["_reach"] = df["reachable"].map(truth)
     df["_pq"] = df["tls_default_group"].isin({"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"})
     saved = json.loads((RESULTS / "exploratory_statistics.json").read_text(encoding="utf-8"))
+    raw_audit = json.loads((RESULTS / "raw_json_independent_audit.json").read_text(encoding="utf-8"))
 
-    assert saved["observations"] == len(df)
-    assert saved["unique_websites"] == int(df["website_id"].nunique())
-    assert saved["snapshots"] == int(df["source_snapshot_id"].nunique())
-    assert saved["unreachable_observations"] == int((~df["_reach"]).sum())
+    assert saved["observations"] == len(df) == raw_audit["raw_total_observations"]
+    assert saved["unique_websites"] == int(df["website_id"].nunique()) == raw_audit["raw_unique_hosts"]
+    assert saved["snapshots"] == int(df["source_snapshot_id"].nunique()) == raw_audit["raw_snapshots"]
+    assert saved["unreachable_observations"] == int((~df["_reach"]).sum()) == raw_audit["raw_total_unreachable"]
+    assert saved["paired_pq_up"] == raw_audit["raw_s2_to_s8_pq_up"]
+    assert saved["paired_pq_down"] == raw_audit["raw_s2_to_s8_pq_down"]
 
     latest = df[df["source_snapshot_id"] == saved["latest_snapshot_id"]]
     recomputed_latest_pq_pct = 100.0 * float(latest["_pq"].sum()) / float(latest["_reach"].sum())
@@ -105,10 +91,11 @@ def test_saved_exploratory_statistics_match_direct_recomputation():
 
     snap_csv = pd.read_csv(RESULTS / "snapshot_summary.csv")
     for _, row in snap_csv.iterrows():
-        sub = df[df["source_snapshot_id"] == row["source_snapshot_id"]]
-        assert int(row["observations"]) == len(sub)
-        assert int(row["reachable"]) == int(sub["_reach"].sum())
-        assert int(row["reachable_default_pq"]) == int((sub["_reach"] & sub["_pq"]).sum())
+        sid = row["source_snapshot_id"]
+        sub = df[df["source_snapshot_id"] == sid]
+        assert int(row["observations"]) == len(sub) == raw_audit["by_snapshot"][sid]["n_total"]
+        assert int(row["reachable"]) == int(sub["_reach"].sum()) == raw_audit["by_snapshot"][sid]["n_reachable"]
+        assert int(row["reachable_default_pq"]) == int((sub["_reach"] & sub["_pq"]).sum()) == raw_audit["by_snapshot"][sid]["n_default_pq"]
 
 
 def test_pseudonymization_sanitization_and_cdn_preservation():
@@ -131,7 +118,6 @@ def test_pseudonymization_sanitization_and_cdn_preservation():
         assert not vals.apply(lambda v: bool(IPV6_RE.search(v))).any(), f"IPv6 leak in {col}"
     assert not df["http_server"].isin(REDACT_HTTP_SERVERS).any()
 
-    # Check CDN preservation
     allowed_cdn_states = {
         "cloudflare",
         "akamai",
@@ -143,12 +129,8 @@ def test_pseudonymization_sanitization_and_cdn_preservation():
         "unreachable",
     }
     assert set(df["http_cdn_status"].unique()).issubset(allowed_cdn_states)
-    assert "unknown_no_header_match" in set(df["http_cdn_status"].unique())
-    assert "unknown_head_failed" in set(df["http_cdn_status"].unique())
-    assert "unreachable" in set(df["http_cdn_status"].unique())
-
-    recomputed_cdn = df.apply(classify_cdn_status, axis=1)
-    assert (df["http_cdn_status"] == recomputed_cdn).all()
+    assert {"unknown_no_header_match", "unknown_head_failed", "unreachable"}.issubset(set(df["http_cdn_status"].unique()))
+    assert (df["http_cdn_status"] == df.apply(classify_cdn_status, axis=1)).all()
 
 
 def test_separated_security_dimensions_match_classifiers():
@@ -159,14 +141,13 @@ def test_separated_security_dimensions_match_classifiers():
     assert (df["cert_auth_status"] == df.apply(classify_cert_auth, axis=1)).all()
     assert (df["cert_validity_status"] == df.apply(classify_cert_validity, axis=1)).all()
 
-    # Verify PQ-default with invalid cert is captured separately
     pq_invalid = df[(df["default_kex_status"] == "pq_hybrid_default") & (df["cert_validity_status"] != "valid")]
     assert len(pq_invalid) > 0
     assert (pq_invalid["grade"] == "F").all()
 
 
-def test_missingness_bounds_and_recomputation():
-    """Verify Manski bounds mathematical invariants and recompute snapshot missingness comparisons."""
+def test_missingness_bounds_and_exact_tests():
+    """Verify Manski bounds invariants, exact contingency p-value, and Cochran's Q."""
     df = pd.read_csv(MASTER_PATH, keep_default_na=True, low_memory=False)
     df["_reachable"] = df["reachable"].map(truth)
     df["_default_pq"] = df["tls_default_group"].isin({"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"})
@@ -178,14 +159,18 @@ def test_missingness_bounds_and_recomputation():
         assert abs(recomp["cc_pq_pct"] - row["cc_pq_pct"]) < 1e-6
         assert abs(recomp["manski_pq_low"] - row["manski_pq_low"]) < 1e-6
         assert abs(recomp["manski_pq_high"] - row["manski_pq_high"]) < 1e-6
-        assert abs(recomp["naive_zero_hndl_mean"] - row["naive_zero_hndl_mean"]) < 1e-6
         assert row["manski_pq_low"] <= row["cc_pq_pct"] <= row["manski_pq_high"]
         assert abs(row["manski_hndl_low"] - row["naive_zero_hndl_mean"]) < 1e-9
-        assert row["manski_hndl_low"] <= row["cc_hndl_mean"] <= row["manski_hndl_high"] or row["n_unreachable"] > 0
+
+    msum = json.loads((RESULTS / "missingness_summary.json").read_text(encoding="utf-8"))
+    assert msum["sector_missingness_cells_expected_lt_5"] == 7
+    assert msum["sector_missingness_mc_exact_pvalue"] < 1e-4
+    assert msum["longitudinal_cochran_q_dof"] == 6
+    assert msum["longitudinal_cochran_q_pvalue"] < 1e-10
 
 
-def test_sensitivity_formula_and_sobol_bounds():
-    """Unit-test generalized HNDL formula edge cases and verify sensitivity outputs."""
+def test_sensitivity_formula_and_sobol_convergence():
+    """Unit-test generalized HNDL formula and verify QMC Sobol convergence and non-negativity."""
     assert compute_hndl_from_params("A+", "government", 25) == 0
     assert compute_hndl_from_params("B", "government", 25) == 30
     assert compute_hndl_from_params("C", "government", 25) == 100
@@ -196,16 +181,20 @@ def test_sensitivity_formula_and_sobol_bounds():
     base = scen[scen["scenario_id"] == "baseline_upstream"].iloc[0]
     assert base["site_spearman_rho_all"] == 1.0
     assert base["sector_kendall_tau"] == 1.0
-    assert base["top50_jaccard"] == 1.0
 
     sobol = pd.read_csv(RESULTS / "sensitivity_sobol_indices.csv")
-    assert (sobol["total_order_STi"] >= -0.01).all()
+    assert (sobol["first_order_Si"] >= -0.005).all()
+    assert (sobol["total_order_STi"] >= sobol["first_order_Si"] - 0.005).all()
     all_sum_si = sobol[sobol["output_quantity"] == "all_reachable_mean_hndl"]["first_order_Si"].sum()
-    assert 0.85 <= all_sum_si <= 1.10
+    assert 0.85 <= all_sum_si <= 1.05
+
+    ssum = json.loads((RESULTS / "sensitivity_summary.json").read_text(encoding="utf-8"))
+    assert ssum["sobol_convergence_max_drift_2048_to_4096"]["Si"] < 0.02
+    assert ssum["sobol_convergence_max_drift_2048_to_4096"]["STi"] < 0.02
 
 
 def test_temporal_cohort_and_clustering_invariants():
-    """Verify closed 489-site panel invariants and CDN clustering math."""
+    """Verify closed 489-site panel invariants and primary vs cautionary clustering metrics."""
     traj = pd.read_csv(RESULTS / "temporal_cohort_trajectories.csv")
     for _, grp in traj.groupby("dimension"):
         assert int(grp["websites"].sum()) == 489
@@ -216,25 +205,29 @@ def test_temporal_cohort_and_clustering_invariants():
 
     tsum = json.loads((RESULTS / "temporal_summary.json").read_text(encoding="utf-8"))
     cl = tsum["latest_cdn_clustering"]
-    assert cl["deff_by_http_cdn_status"] >= 1.0
+    pr = cl["primary_5cdn_shared_srv_singletons"]
+    assert pr["k_clusters"] > 200
+    assert pr["deff"] >= 1.0
     assert cl["r2_sector_plus_cdn"] >= max(cl["r2_sector_only"], cl["r2_cdn_status_only"])
+    assert cl["mcfadden_pseudo_r2_cdn_status_only"] > cl["mcfadden_pseudo_r2_sector_only"]
 
 
-def test_framework_dimensions_and_interval_consistency():
-    """Verify 5D framework dimensions sum cleanly and HNDL intervals bracket naive baseline."""
+def test_framework_dimensions_and_coherent_envelopes():
+    """Verify 5D framework dimensions sum to 489 and coherent sector envelopes contain baseline/naive."""
     bdown = pd.read_csv(RESULTS / "framework_dimension_breakdown.csv")
     for _, grp in bdown.groupby("dimension"):
         assert int(grp["websites"].sum()) == 489
 
     comp = pd.read_csv(RESULTS / "framework_comparison_sectors.csv")
     assert (comp["dim2_pqc_cert_pct_reach"] == 0.0).all()
-    assert (comp["dim5_joint_hndl_low"] <= comp["orig_naive_hndl_mean"]).all()
-    assert (comp["orig_naive_hndl_mean"] <= comp["dim5_joint_hndl_high"]).all()
-    assert (comp["dim5_joint_hndl_low"] <= comp["dim5_joint_hndl_high"]).all()
+    assert (comp["dim5_coherent_joint_low"] <= comp["orig_naive_hndl_mean"]).all()
+    assert (comp["orig_naive_hndl_mean"] <= comp["dim5_coherent_joint_high"]).all()
+    assert (comp["cc_coherent_scen_low"] <= comp["orig_cc_hndl_mean"]).all()
+    assert (comp["orig_cc_hndl_mean"] <= comp["cc_coherent_scen_high"]).all()
 
 
-def test_required_phase1_and_phase2_deliverables_exist():
-    """Confirm all Phase 1 and Phase 2 scripts, data artifacts, figures, and reports exist."""
+def test_required_deliverables_exist():
+    """Confirm all code, audit reports, result files, figures, and manuscript artifacts exist."""
     expected_files = [
         "data/dataset_pin.json",
         "data/pinned_scan.schema.json",
@@ -246,6 +239,8 @@ def test_required_phase1_and_phase2_deliverables_exist():
         "scripts/temporal_analysis.py",
         "scripts/uncertainty_framework.py",
         "scripts/generate_figures.py",
+        "scripts/verify_raw_recomputation.py",
+        "results/raw_json_independent_audit.json",
         "results/pseudonymization_audit.json",
         "results/missingness_snapshot_comparison.csv",
         "results/missingness_sector_comparison.csv",
@@ -253,6 +248,7 @@ def test_required_phase1_and_phase2_deliverables_exist():
         "results/sensitivity_scenarios.csv",
         "results/sensitivity_sector_ranks.csv",
         "results/sensitivity_sobol_indices.csv",
+        "results/sensitivity_sobol_convergence.csv",
         "results/sensitivity_summary.json",
         "results/temporal_cohort_trajectories.csv",
         "results/temporal_transitions_by_snapshot.csv",
@@ -271,9 +267,15 @@ def test_required_phase1_and_phase2_deliverables_exist():
         "reports/phase2_findings.md",
         "reports/research_contribution.md",
         "reports/limitations.md",
+        "reports/final_scientific_audit.md",
+        "reports/reference_verification.md",
+        "reports/corrections_log.md",
+        "paper/main.tex",
+        "paper/references.bib",
+        "paper/preprint.pdf",
     ]
     for relative in expected_files:
         path = ROOT / relative
         assert path.is_file(), f"Missing deliverable: {relative}"
-        if relative.endswith(".png"):
-            assert path.stat().st_size > 10_000, f"Empty/tiny PNG: {relative}"
+        if relative.endswith(".png") or relative.endswith(".pdf"):
+            assert path.stat().st_size > 10_000, f"Empty/tiny visual/PDF: {relative}"

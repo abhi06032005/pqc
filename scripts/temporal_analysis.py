@@ -5,7 +5,8 @@ import json
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binomtest, chi2_contingency
+from scipy.optimize import minimize
+from scipy.stats import binomtest, t as student_t
 
 from scripts.common import (
     MASTER_PATH,
@@ -18,55 +19,88 @@ from scripts.common import (
 
 RNG_SEED = 20261206
 BOOT_REPS = 2000
+SHARED_ORIGIN_BANNERS = {"volt-adc", "Google Frontend", "awselb/2.0"}
 
 
-def compute_icc_oneway(values: np.ndarray, clusters: np.ndarray) -> tuple[float, float, float]:
-    """Compute one-way random-effects ICC(1), Kish design effect (DEFF), and effective N."""
+def compute_cluster_metrics(values: np.ndarray, clusters: np.ndarray) -> dict[str, float]:
+    """Compute one-way ICC(1), generalized Kish DEFF, effective N, and CR1 SE with t-df."""
     df_tmp = pd.DataFrame({"y": values, "c": clusters})
     stats = df_tmp.groupby("c")["y"].agg(["count", "mean"])
     k = len(stats)
     n = len(df_tmp)
+    mean_val = float(df_tmp["y"].mean())
+    naive_se = float(np.std(values, ddof=1) / np.sqrt(n))
     if k <= 1 or n <= k:
-        return (0.0, 1.0, float(n))
-    grand_mean = df_tmp["y"].mean()
-    ss_between = float(np.sum(stats["count"] * (stats["mean"] - grand_mean) ** 2))
+        return {
+            "k_clusters": float(k),
+            "icc": 0.0,
+            "deff": 1.0,
+            "n_eff": float(n),
+            "naive_se_pct": round(100.0 * naive_se, 3),
+            "cr1_se_pct": round(100.0 * naive_se, 3),
+            "ci95_t_low_pct": round(100.0 * mean_val, 3),
+            "ci95_t_high_pct": round(100.0 * mean_val, 3),
+        }
+
+    ss_between = float(np.sum(stats["count"] * (stats["mean"] - mean_val) ** 2))
     ss_within = float(np.sum((df_tmp["y"] - df_tmp["c"].map(stats["mean"])) ** 2))
     ms_between = ss_between / (k - 1)
     ms_within = ss_within / (n - k)
     n0 = (n - float(np.sum(stats["count"] ** 2)) / n) / (k - 1)
     denom = ms_between + (n0 - 1.0) * ms_within
     icc = float(max(0.0, (ms_between - ms_within) / denom)) if denom > 0 else 0.0
-    # Generalized Kish DEFF for unequal cluster sizes
+
     m_bar = n / k
     cv2 = float(np.var(stats["count"], ddof=0) / (m_bar ** 2)) if m_bar > 0 else 0.0
     deff = 1.0 + ((1.0 + cv2) * m_bar - 1.0) * icc
     n_eff = n / deff if deff > 0 else float(n)
-    return (icc, deff, n_eff)
 
-
-def cluster_robust_mean_se(values: np.ndarray, clusters: np.ndarray) -> tuple[float, float, float]:
-    """Compute mean, naive SE, and Liang-Zeger / CR1 cluster-robust SE for cluster sums."""
-    n = len(values)
-    mean_val = float(np.mean(values))
-    naive_se = float(np.std(values, ddof=1) / np.sqrt(n))
-    df_tmp = pd.DataFrame({"r": values - mean_val, "c": clusters})
+    df_tmp["r"] = values - mean_val
     g = df_tmp.groupby("c")["r"].sum().to_numpy(dtype=float)
-    k = len(g)
-    if k <= 1:
-        return (mean_val, naive_se, float("nan"))
-    # CR1 finite-cluster adjustment: k/(k-1) * (n-1)/(n-1)
-    cr_var = (k / (k - 1.0)) * float(np.sum(g ** 2)) / (n ** 2)
-    return (mean_val, naive_se, float(np.sqrt(cr_var)))
+    cr1_var = (k / (k - 1.0)) * float(np.sum(g ** 2)) / (n ** 2)
+    cr1_se = float(np.sqrt(cr1_var))
+    t_crit = float(student_t.ppf(0.975, df=max(1, k - 1)))
+    ci_lo = max(0.0, 100.0 * (mean_val - t_crit * cr1_se))
+    ci_hi = min(100.0, 100.0 * (mean_val + t_crit * cr1_se))
+    return {
+        "k_clusters": int(k),
+        "icc": round(icc, 4),
+        "deff": round(deff, 3),
+        "n_eff": round(n_eff, 2),
+        "naive_se_pct": round(100.0 * naive_se, 3),
+        "cr1_se_pct": round(100.0 * cr1_se, 3),
+        "ci95_t_low_pct": round(ci_lo, 3),
+        "ci95_t_high_pct": round(ci_hi, 3),
+    }
 
 
 def ols_r2(y: np.ndarray, X_dummies: pd.DataFrame) -> float:
-    """Compute R^2 (explained variance / BSS/TSS) of binary outcome on categorical indicators."""
+    """Compute linear probability R^2 (explained variance / TSS)."""
     X = np.column_stack([np.ones(len(y)), X_dummies.to_numpy(dtype=float)])
     beta, *_ = np.linalg.lstsq(X, y, rcond=None)
     yhat = X @ beta
     tss = float(np.sum((y - y.mean()) ** 2))
     ess = float(np.sum((yhat - y.mean()) ** 2))
     return ess / tss if tss > 0 else 0.0
+
+
+def logistic_mcfadden_r2(y: np.ndarray, X_dummies: pd.DataFrame) -> float:
+    """Compute weakly penalized MLE logistic McFadden pseudo-R^2 (handles separation gracefully)."""
+    X = np.column_stack([np.ones(len(y)), X_dummies.to_numpy(dtype=float)])
+    p0 = np.clip(y.mean(), 1e-9, 1.0 - 1e-9)
+    ll_null = float(np.sum(y * np.log(p0) + (1.0 - y) * np.log(1.0 - p0)))
+
+    def neg_ll(beta: np.ndarray) -> float:
+        z = np.clip(X @ beta, -30.0, 30.0)
+        ll = np.sum(y * z - np.logaddexp(0.0, z))
+        # Tiny Firth-like L2 stabilization (1e-4) only on non-intercepts to prevent infinite logits under complete separation (e.g. cloudflare 54/54)
+        pen = 1e-4 * float(np.sum(beta[1:] ** 2))
+        return -float(ll) + pen
+
+    res = minimize(neg_ll, np.zeros(X.shape[1]), method="BFGS")
+    z = np.clip(X @ res.x, -30.0, 30.0)
+    ll_model = float(np.sum(y * z - np.logaddexp(0.0, z)))
+    return float(1.0 - ll_model / ll_null) if ll_null < 0 else 0.0
 
 
 def run_temporal_analysis() -> dict[str, object]:
@@ -91,12 +125,11 @@ def run_temporal_analysis() -> dict[str, object]:
         .sort_values("measurement_timestamp")["source_snapshot_id"]
         .tolist()
     )
-    stable_sids = ordered_sids[1:]  # S2 (2026-10-22) .. S8 (2026-11-30)
+    stable_sids = ordered_sids[1:]
     stable = df[df["source_snapshot_id"].isin(stable_sids)].copy()
     stable["snap_order"] = stable["source_snapshot_id"].map({s: i for i, s in enumerate(stable_sids)})
     stable.sort_values(["website_id", "snap_order"], inplace=True)
 
-    # 1. Step-by-step snapshot transition table across S2..S8
     step_rows = []
     by_snap = {sid: stable[stable["source_snapshot_id"] == sid].set_index("website_id") for sid in stable_sids}
     for i in range(1, len(stable_sids)):
@@ -126,10 +159,8 @@ def run_temporal_analysis() -> dict[str, object]:
                 "legacy_tls_flipped": legacy_flipped,
             }
         )
-    step_df = pd.DataFrame(step_rows)
-    step_df.to_csv(RESULTS / "temporal_transitions_by_snapshot.csv", index=False)
+    pd.DataFrame(step_rows).to_csv(RESULTS / "temporal_transitions_by_snapshot.csv", index=False)
 
-    # 2. Per-site trajectory classification across 7 stable snapshots (489 sites)
     site_records = []
     for wid, grp in stable.groupby("website_id"):
         r_seq = grp["_reachable"].tolist()
@@ -168,7 +199,6 @@ def run_temporal_analysis() -> dict[str, object]:
         elif unique_grades == 1:
             grade_cat = "persistent_same_grade"
         else:
-            # Classify driver of grade instability
             kex_changed = len(set(pq_seq)) > 1
             cert_changed = len(set(reach_grp["_cert_valid"].tolist())) > 1
             leg_changed = len(set(reach_grp["_legacy"].tolist())) > 1
@@ -184,12 +214,10 @@ def run_temporal_analysis() -> dict[str, object]:
             else:
                 grade_cat = "grade_changed_other"
 
-        # Edge provider mode among reachable scans (or unreachable)
         cdn_vals = reach_grp["_cdn_status"].tolist()
         cdn_mode = pd.Series(cdn_vals).mode().iloc[0] if cdn_vals else "unreachable"
         cdn_changed = len(set(cdn_vals)) > 1 if cdn_vals else False
         serv_vals = reach_grp["http_server"].fillna("").tolist()
-        has_volt = "volt-adc" in serv_vals
 
         site_records.append(
             {
@@ -204,7 +232,7 @@ def run_temporal_analysis() -> dict[str, object]:
                 "grade_category": grade_cat,
                 "cdn_mode": cdn_mode,
                 "cdn_changed": cdn_changed,
-                "has_volt_adc": has_volt,
+                "has_volt_adc": "volt-adc" in serv_vals,
                 "any_compat_fallback": bool(reach_grp["_compat"].any()),
                 "s2_reachable": bool(r_seq[0]),
                 "s8_reachable": bool(r_seq[-1]),
@@ -214,7 +242,6 @@ def run_temporal_analysis() -> dict[str, object]:
         )
     sites_df = pd.DataFrame(site_records)
 
-    # Aggregate trajectory counts (no site IDs written)
     traj_rows = []
     for dim_name, col_name in [
         ("reachability_trajectory", "reach_category"),
@@ -231,10 +258,8 @@ def run_temporal_analysis() -> dict[str, object]:
                     "percent_of_489": round(100.0 * float(v) / len(sites_df), 3),
                 }
             )
-    traj_df = pd.DataFrame(traj_rows)
-    traj_df.to_csv(RESULTS / "temporal_cohort_trajectories.csv", index=False)
+    pd.DataFrame(traj_rows).to_csv(RESULTS / "temporal_cohort_trajectories.csv", index=False)
 
-    # 3. Provider / CDN clustering on latest snapshot (2026-11-30)
     latest_id = stable_sids[-1]
     latest_reach = stable[(stable["source_snapshot_id"] == latest_id) & stable["_reachable"]].copy()
     cdn_cluster_df = (
@@ -256,57 +281,57 @@ def run_temporal_analysis() -> dict[str, object]:
     cdn_cluster_df.sort_values("reachable_sites", ascending=False, inplace=True)
     cdn_cluster_df.to_csv(RESULTS / "temporal_cdn_clustering.csv", index=False)
 
-    # Compute ICC, DEFF, N_eff, and CR1 cluster-robust SE for latest default PQ adoption
+    # Three explicit clustering specifications (avoiding unknown-bucket artifact as primary!)
     y_pq = latest_reach["_default_pq"].astype(float).to_numpy()
-    cdn_arr = latest_reach["_cdn_status"].to_numpy()
-    issuer_arr = latest_reach["cert_issuer"].fillna("UNKNOWN").to_numpy()
-    # Combined infrastructure cluster: known CDN stays as CDN, unknown split by server software family
-    edge_cluster_arr = np.where(
-        np.isin(cdn_arr, ["cloudflare", "akamai", "cloudfront", "fastly", "other"]),
-        "cdn:" + cdn_arr.astype(str),
-        "origin:" + latest_reach["http_server"].fillna("unknown_server").astype(str).str.split("/").str[0],
-    )
-
-    icc_cdn, deff_cdn, neff_cdn = compute_icc_oneway(y_pq, cdn_arr)
-    icc_edge, deff_edge, neff_edge = compute_icc_oneway(y_pq, edge_cluster_arr)
-    icc_iss, deff_iss, neff_iss = compute_icc_oneway(y_pq, issuer_arr)
-
-    mean_pq, naive_se, cr_se_edge = cluster_robust_mean_se(y_pq, edge_cluster_arr)
-    _, _, cr_se_cdn = cluster_robust_mean_se(y_pq, cdn_arr)
-
-    # Explained variance (R^2) of sector vs CDN status vs combined
-    r2_sector = ols_r2(y_pq, pd.get_dummies(latest_reach["sector"], drop_first=True))
-    r2_cdn = ols_r2(y_pq, pd.get_dummies(latest_reach["_cdn_status"], drop_first=True))
-    r2_both = ols_r2(
-        y_pq,
-        pd.concat(
-            [
-                pd.get_dummies(latest_reach["sector"], drop_first=True),
-                pd.get_dummies(latest_reach["_cdn_status"], drop_first=True),
-            ],
-            axis=1,
+    is_known_cdn = latest_reach["_cdn_status"].isin(["cloudflare", "akamai", "cloudfront", "fastly", "other"])
+    cdn_7_strata = latest_reach["_cdn_status"].to_numpy()
+    cdn_plus_singletons = np.where(is_known_cdn, latest_reach["_cdn_status"], "origin:" + latest_reach["website_id"])
+    cdn_plus_shared_srv = np.where(
+        is_known_cdn,
+        latest_reach["_cdn_status"],
+        np.where(
+            latest_reach["http_server"].isin(SHARED_ORIGIN_BANNERS),
+            "shared_srv:" + latest_reach["http_server"].astype(str),
+            "origin:" + latest_reach["website_id"],
         ),
     )
+    issuer_clusters = latest_reach["cert_issuer"].fillna("UNKNOWN").to_numpy()
 
-    # 4. Naive vs Cluster-Aware Paired Endpoint Test (S2 -> S8, matched doubly reachable = 442)
+    spec_primary = compute_cluster_metrics(y_pq, cdn_plus_shared_srv)
+    spec_singleton = compute_cluster_metrics(y_pq, cdn_plus_singletons)
+    spec_7strata_upper = compute_cluster_metrics(y_pq, cdn_7_strata)
+    spec_issuer = compute_cluster_metrics(y_pq, issuer_clusters)
+
+    # Variance & deviance explained: sector vs CDN status vs combined
+    X_sec = pd.get_dummies(latest_reach["sector"], drop_first=True)
+    X_cdn = pd.get_dummies(latest_reach["_cdn_status"], drop_first=True)
+    X_both = pd.concat([X_sec, X_cdn], axis=1)
+    r2_sector = ols_r2(y_pq, X_sec)
+    r2_cdn = ols_r2(y_pq, X_cdn)
+    r2_both = ols_r2(y_pq, X_both)
+    mcf_sector = logistic_mcfadden_r2(y_pq, X_sec)
+    mcf_cdn = logistic_mcfadden_r2(y_pq, X_cdn)
+    mcf_both = logistic_mcfadden_r2(y_pq, X_both)
+
+    # Paired endpoint analysis S2 -> S8 (matched doubly reachable = 442)
     matched_both = sites_df[sites_df["s2_reachable"] & sites_df["s8_reachable"]].copy()
     up_442 = int((~matched_both["s2_pq"] & matched_both["s8_pq"]).sum())
     down_442 = int((matched_both["s2_pq"] & ~matched_both["s8_pq"]).sum())
     disc_442 = up_442 + down_442
     naive_mcnemar_p = float(binomtest(max(up_442, down_442), disc_442, 0.5, alternative="two-sided").pvalue)
 
-    # Cluster-bootstrap over edge clusters (latest edge_cluster_arr mapped to S2..S8 cohort)
-    latest_edge_map = dict(zip(latest_reach["website_id"], edge_cluster_arr))
-    matched_both["edge_cluster"] = matched_both["website_id"].map(latest_edge_map).fillna("origin:other")
-    # Also note volt-adc contribution to upward switches
+    latest_primary_map = dict(zip(latest_reach["website_id"], cdn_plus_shared_srv))
+    matched_both["cluster_primary"] = matched_both["website_id"].map(latest_primary_map).fillna(
+        "origin:" + matched_both["website_id"]
+    )
     volt_up = int((~matched_both["s2_pq"] & matched_both["s8_pq"] & matched_both["has_volt_adc"]).sum())
     non_volt_up = up_442 - volt_up
     non_volt_disc = non_volt_up + down_442
     non_volt_mcnemar_p = float(binomtest(max(non_volt_up, down_442), non_volt_disc, 0.5, alternative="two-sided").pvalue) if non_volt_disc else 1.0
 
-    # Cluster bootstrap of delta_pq across 442 matched sites (resampling edge clusters)
+    # Cluster bootstrap using the k=225 primary provider+shared-server+singleton cluster structure
     rng = np.random.default_rng(RNG_SEED)
-    cluster_groups = [grp for _, grp in matched_both.groupby("edge_cluster")]
+    cluster_groups = [grp for _, grp in matched_both.groupby("cluster_primary")]
     n_clusters = len(cluster_groups)
     boot_deltas = []
     for _ in range(BOOT_REPS):
@@ -314,15 +339,12 @@ def run_temporal_analysis() -> dict[str, object]:
         sub = pd.concat(sampled, ignore_index=True)
         boot_deltas.append(float((sub["s8_pq"].astype(float) - sub["s2_pq"].astype(float)).mean() * 100.0))
     delta_pp = float((matched_both["s8_pq"].astype(float) - matched_both["s2_pq"].astype(float)).mean() * 100.0)
-    delta_ci_cluster = [round(float(np.percentile(boot_deltas, 2.5)), 3), round(float(np.percentile(boot_deltas, 97.5)), 3)]
+    delta_ci_cluster_primary = [round(float(np.percentile(boot_deltas, 2.5)), 3), round(float(np.percentile(boot_deltas, 97.5)), 3)]
 
-    # Site-level bootstrap for comparison
     diffs = (matched_both["s8_pq"].astype(float) - matched_both["s2_pq"].astype(float)).to_numpy() * 100.0
     site_boot_deltas = diffs[rng.integers(0, len(diffs), size=(BOOT_REPS, len(diffs)))].mean(axis=1)
     delta_ci_site = [round(float(np.percentile(site_boot_deltas, 2.5)), 3), round(float(np.percentile(site_boot_deltas, 97.5)), 3)]
 
-    # Also evaluate S2->S8 Manski bounds on cohort-wide net change across ALL 489 sites
-    # Among 47 sites not reachable at both endpoints:
     not_both = sites_df[~(sites_df["s2_reachable"] & sites_df["s8_reachable"])]
     s2_pq_all_489 = int((sites_df["s2_reachable"] & sites_df["s2_pq"]).sum())
     s8_pq_all_489 = int((sites_df["s8_reachable"] & sites_df["s8_pq"]).sum())
@@ -346,21 +368,17 @@ def run_temporal_analysis() -> dict[str, object]:
         "volt_adc_upward_switches_of_28": volt_up,
         "latest_cdn_clustering": {
             "n_reachable": int(len(latest_reach)),
-            "pq_pct": round(100.0 * mean_pq, 3),
-            "naive_se_pct": round(100.0 * naive_se, 3),
-            "icc_by_http_cdn_status": round(icc_cdn, 4),
-            "deff_by_http_cdn_status": round(deff_cdn, 3),
-            "n_eff_by_http_cdn_status": round(neff_cdn, 2),
-            "cr1_se_by_http_cdn_status_pct": round(100.0 * cr_se_cdn, 3),
-            "icc_by_edge_server_cluster": round(icc_edge, 4),
-            "deff_by_edge_server_cluster": round(deff_edge, 3),
-            "n_eff_by_edge_server_cluster": round(neff_edge, 2),
-            "cr1_se_by_edge_server_cluster_pct": round(100.0 * cr_se_edge, 3),
-            "icc_by_cert_issuer": round(icc_iss, 4),
-            "deff_by_cert_issuer": round(deff_iss, 3),
+            "pq_pct": round(100.0 * float(y_pq.mean()), 3),
+            "primary_5cdn_shared_srv_singletons": spec_primary,
+            "alternative_5cdn_plus_singletons": spec_singleton,
+            "cautionary_7cdn_status_strata": spec_7strata_upper,
+            "cert_issuer_clusters": spec_issuer,
             "r2_sector_only": round(r2_sector, 4),
             "r2_cdn_status_only": round(r2_cdn, 4),
             "r2_sector_plus_cdn": round(r2_both, 4),
+            "mcfadden_pseudo_r2_sector_only": round(mcf_sector, 4),
+            "mcfadden_pseudo_r2_cdn_status_only": round(mcf_cdn, 4),
+            "mcfadden_pseudo_r2_sector_plus_cdn": round(mcf_both, 4),
         },
         "s2_to_s8_paired_analysis": {
             "matched_both_reachable": int(len(matched_both)),
@@ -369,7 +387,7 @@ def run_temporal_analysis() -> dict[str, object]:
             "pq_down": down_442,
             "net_gain_pp": round(delta_pp, 3),
             "site_bootstrap_ci95_pp": delta_ci_site,
-            "edge_cluster_bootstrap_ci95_pp": delta_ci_cluster,
+            "primary_cluster_bootstrap_ci95_pp": delta_ci_cluster_primary,
             "naive_exact_binomial_p": naive_mcnemar_p,
             "excluding_volt_adc_cluster_up": non_volt_up,
             "excluding_volt_adc_binomial_p": non_volt_mcnemar_p,
@@ -384,10 +402,11 @@ def run_temporal_analysis() -> dict[str, object]:
 def main() -> None:
     summary = run_temporal_analysis()
     cl = summary["latest_cdn_clustering"]
+    pr = cl["primary_5cdn_shared_srv_singletons"]
     print(
         f"Temporal analysis complete: {summary['stable_cohort_sites']} cohort sites; "
-        f"ICC(cdn)={cl['icc_by_http_cdn_status']}, DEFF={cl['deff_by_http_cdn_status']}, "
-        f"R2(sector)={cl['r2_sector_only']} vs R2(cdn)={cl['r2_cdn_status_only']}."
+        f"Primary k={pr['k_clusters']} ICC={pr['icc']}, DEFF={pr['deff']}, N_eff={pr['n_eff']}, CR1_SE={pr['cr1_se_pct']}pp; "
+        f"McFadden R2(sector)={cl['mcfadden_pseudo_r2_sector_only']} vs R2(cdn)={cl['mcfadden_pseudo_r2_cdn_status_only']}."
     )
 
 

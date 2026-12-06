@@ -38,24 +38,51 @@
     0.6444,
     0.9556
   ],
-  "sobol_top_drivers_exposed_hndl": [
+  "sobol_qmc_n": 4096,
+  "sobol_convergence_max_drift_2048_to_4096": {
+    "Si": 0.0056,
+    "STi": 0.0019
+  },
+  "sobol_top_drivers_all_reachable": [
     {
-      "output_quantity": "exposed_sites_mean_hndl",
+      "output_quantity": "all_reachable_mean_hndl",
       "parameter": "alpha_shelf_vs_sector",
-      "first_order_Si": 0.7003,
-      "total_order_STi": 0.7243
+      "first_order_Si": 0.4962,
+      "first_order_ci95_low": 0.4663,
+      "first_order_ci95_high": 0.5221,
+      "total_order_STi": 0.5733,
+      "total_order_ci95_low": 0.5471,
+      "total_order_ci95_high": 0.6037
     },
     {
-      "output_quantity": "exposed_sites_mean_hndl",
+      "output_quantity": "all_reachable_mean_hndl",
+      "parameter": "classical_cert_auth_penalty",
+      "first_order_Si": 0.2343,
+      "first_order_ci95_low": 0.2119,
+      "first_order_ci95_high": 0.2549,
+      "total_order_STi": 0.2526,
+      "total_order_ci95_low": 0.2393,
+      "total_order_ci95_high": 0.2644
+    },
+    {
+      "output_quantity": "all_reachable_mean_hndl",
       "parameter": "shelf_life_scale",
-      "first_order_Si": 0.1775,
-      "total_order_STi": 0.2232
+      "first_order_Si": 0.1138,
+      "first_order_ci95_low": 0.0981,
+      "first_order_ci95_high": 0.1301,
+      "total_order_STi": 0.1549,
+      "total_order_ci95_low": 0.1452,
+      "total_order_ci95_high": 0.1648
     },
     {
-      "output_quantity": "exposed_sites_mean_hndl",
+      "output_quantity": "all_reachable_mean_hndl",
       "parameter": "sector_weight_contrast",
-      "first_order_Si": 0.1036,
-      "total_order_STi": 0.1514
+      "first_order_Si": 0.0738,
+      "first_order_ci95_low": 0.0597,
+      "first_order_ci95_high": 0.0863,
+      "total_order_STi": 0.1011,
+      "total_order_ci95_low": 0.0953,
+      "total_order_ci95_high": 0.1071
     }
   ],
   "supplementary_2026_10_26_grade_B_check": {

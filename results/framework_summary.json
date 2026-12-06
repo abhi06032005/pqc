@@ -1,20 +1,27 @@
 {
   "latest_snapshot_id": "2026-11-30",
   "total_sites": 489,
+  "coherent_deterministic_scenarios": 10,
+  "coherent_mc_reps": 2000,
   "conflations_exposed": {
     "pq_default_receiving_grade_F_due_to_cert": 2,
     "grade_A_plus_or_A_still_100pct_classical_cert": 274,
     "grade_A_plus_or_A_behind_detected_cdn": 197,
     "grade_A_plus_or_A_with_unknown_cdn": 77,
-    "unreachable_sites_assigned_hndl_zero": 43,
+    "unreachable_sites_assigned_hndl_zero_in_json": 43,
     "sites_with_compat_fallback_in_latest": 1,
     "sites_with_head_probe_failed_among_reachable": 16
   },
-  "sector_pair_separability": {
+  "sector_pair_separability_coherent": {
     "total_sector_pairs": 45,
-    "overlapping_uncertainty_interval_pairs": 32,
-    "strictly_separated_pairs": 13,
-    "overlapping_pct": 71.11
+    "cc_parameter_envelope_overlapping_pairs": 23,
+    "cc_parameter_envelope_overlapping_pct": 51.11,
+    "joint_coherent_envelope_overlapping_pairs": 26,
+    "joint_coherent_envelope_overlapping_pct": 57.78,
+    "within_scenario_deterministic_rank_reversal_pairs": 11,
+    "within_scenario_deterministic_rank_reversal_pct": 24.44,
+    "within_draw_mc_rank_reversal_ge5pct_pairs": 13,
+    "within_draw_mc_manski_overlap_ge50pct_pairs": 4
   },
-  "epistemic_disclaimer": "Without independent ground-truth organizational data retention lifetimes or breach outcomes, neither the original HNDL score nor the 5D uncertainty framework claims superior predictive accuracy; the 5D framework prevents false precision and separates empirical measurement from subjective assumptions."
+  "epistemic_disclaimer": "Without independent ground-truth organizational data retention lifetimes or compromise outcomes, neither the upstream HNDL score nor the 5D framework claims superior predictive accuracy; evaluating all sectors under coherent global scenarios avoids mixing incompatible parameter extremes."
 }

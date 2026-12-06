@@ -1,14 +1,14 @@
 scenario_id,category,justification,mean_hndl_reachable,site_spearman_rho_all,site_kendall_tau_all,site_spearman_rho_exposed,site_kendall_tau_exposed,top50_jaccard,top100_jaccard,sector_spearman_rho,sector_kendall_tau,max_sector_rank_shift,sectors_shifting_ge1_rank
 baseline_upstream,baseline,"Exact Q-Day India grade.go formula (alpha=0.6, cap=25y).",22.733,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
-shelf_uniform_10y,hypothetical_sensitivity,Removes unverified per-sector retention differences (uniform 10y shelf life).,20.7,0.9991,0.9921,0.9871,0.9584,1.0,1.0,0.9394,0.8222,2.0,4
+shelf_uniform_10y,hypothetical_sensitivity,Hypothetical: sets uniform 10y retention across all sectors.,20.7,0.9991,0.9921,0.9871,0.9584,1.0,1.0,0.9394,0.8222,2.0,4
 shelf_mosca_long_tail_50y,literature_motivated,"Long-horizon Mosca/NIST IR 8547 sensitivity: gov/health=50y, ins=25y, bank/brok=15y, pay=10y, tel/edu=7y, ecom=5y, media=1y (cap=50y).",21.478,1.0,1.0,1.0,1.0,1.0,1.0,0.9879,0.9556,1.0,2
-shelf_short_horizon,hypothetical_sensitivity,Halves assumed shelf-life durations to test compression sensitivity.,17.09,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
-weights_equal_0.5,hypothetical_sensitivity,Neutralizes subjective sector weights (all sectors w_s=0.5).,19.002,0.9995,0.9962,0.9925,0.9799,1.0,0.9802,0.9758,0.9111,1.0,4
-weights_dst_cii_binary,literature_motivated,"India DST NQM (Feb 2026) Critical Information Infrastructure binary tiering (CII sectors=1.0, non-CII=0.25).",22.074,0.9999,0.9984,0.9979,0.9914,1.0,1.0,0.9879,0.9556,1.0,2
-weights_pii_commerce_telecom_elevated,hypothetical_sensitivity,Hypothetical scenario elevating telecom (0.9) and ecommerce (0.8) PII/payment risk.,23.092,0.9988,0.9916,0.983,0.9558,1.0,1.0,1.0,1.0,0.0,0
-weights_alpha_1_shelf_only,hypothetical_sensitivity,"Pure Mosca confidentiality shelf-life weighting (alpha=1.0, sector weight=0.0).",18.816,0.9995,0.9962,0.9925,0.9799,1.0,0.9802,0.8909,0.7778,3.0,4
-weights_alpha_0_sector_only,hypothetical_sensitivity,"Pure sector-criticality weighting (alpha=0.0, shelf weight=0.0).",28.61,0.9991,0.9921,0.9871,0.9584,1.0,1.0,0.9758,0.9111,1.0,4
-exposure_no_partial_credit_B,literature_motivated,Delgado (2026) / passive-HNDL view: grade B (classical default handshake) carries full passive recording exposure e(B)=1.0.,22.733,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
-exposure_legacy_A_penalty_0.15,hypothetical_sensitivity,Assigns e(A)=0.15 when TLS 1.0/1.1 downgrade probe succeeds alongside PQ default.,22.901,0.9731,0.9617,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
-exposure_kex_only_decoupled_cert,literature_motivated,Decouples certificate-validity fail gate from passive KEX confidentiality exposure (PQ-default sites with invalid certs score e=0).,22.527,0.9923,0.9913,0.9852,0.9793,1.0,0.9802,1.0,1.0,0.0,0
-exposure_classical_cert_auth_penalty_0.25,literature_motivated,Includes e_cert=0.25 residual quantum-authentication risk because 100% of sites still use classical RSA/ECDSA certificates (Loizou & Ghadafi 2026).,30.834,0.8633,0.7817,1.0,1.0,1.0,1.0,0.8545,0.7333,3.0,5
+shelf_short_horizon,hypothetical_sensitivity,Hypothetical: halves assumed shelf-life durations to test compression sensitivity.,17.09,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
+weights_equal_0.5,hypothetical_sensitivity,Hypothetical: neutralizes sector importance weights (all w_s=0.5).,19.002,0.9995,0.9962,0.9925,0.9799,1.0,0.9802,0.9758,0.9111,1.0,4
+weights_cii_binary,hypothetical_sensitivity,"Hypothetical CII binary tiering (gov/health/bank/ins/brok/pay/tel=1.0, edu/ecom/media=0.25).",22.074,0.9999,0.9984,0.9979,0.9914,1.0,1.0,0.9879,0.9556,1.0,2
+weights_pii_commerce_telecom_elevated,hypothetical_sensitivity,"Hypothetical: elevates telecom (0.9), ecommerce (0.8), and payments (1.0) weights.",23.092,0.9988,0.9916,0.983,0.9558,1.0,1.0,1.0,1.0,0.0,0
+weights_alpha_1_shelf_only,hypothetical_sensitivity,Hypothetical: pure confidentiality shelf-life weighting (alpha=1.0).,18.816,0.9995,0.9962,0.9925,0.9799,1.0,0.9802,0.8909,0.7778,3.0,4
+weights_alpha_0_sector_only,hypothetical_sensitivity,Hypothetical: pure sector-criticality weighting (alpha=0.0).,28.61,0.9991,0.9921,0.9871,0.9584,1.0,1.0,0.9758,0.9111,1.0,4
+exposure_no_partial_credit_B,literature_motivated,"Delgado (2026): passive recording targets default classical handshakes, so e(B)=1.0.",22.733,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
+exposure_legacy_A_penalty_0.15,hypothetical_sensitivity,Hypothetical: assigns e(A)=0.15 when TLS 1.0/1.1 downgrade probe succeeds alongside PQ default.,22.901,0.9731,0.9617,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0
+exposure_kex_only_decoupled_cert,literature_motivated,Decouples certificate-validity fail gate from passive HNDL confidentiality exposure.,22.527,0.9923,0.9913,0.9852,0.9793,1.0,0.9802,1.0,1.0,0.0,0
+exposure_classical_cert_auth_penalty_0.25,hypothetical_sensitivity,Hypothetical sensitivity: adds 0.25 classical certificate risk weight reflecting 0% PQC certs (Loizou & Ghadafi 2026).,30.834,0.8633,0.7817,1.0,1.0,1.0,1.0,0.8545,0.7333,3.0,5

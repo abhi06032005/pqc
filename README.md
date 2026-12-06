@@ -1,36 +1,36 @@
-# Uncertainty-Aware Post-Quantum Risk Scoring: India's Digital Infrastructure
+# Uncertainty in Post-Quantum Readiness Assessment: A Longitudinal Audit of India's Public TLS Infrastructure
 
-Research workspace investigating whether public post-quantum TLS readiness and Harvest Now, Decrypt Later (HNDL) risk assessments remain reliable under non-ignorable measurement missingness, alternative scoring assumptions, and longitudinal infrastructure clustering. Built on the pinned public [Q-Day India](https://github.com/JyotirmoyLaha/Q-Day-India) dataset (3,918 observations across 570 websites and 8 snapshots). This workspace never invokes the upstream scanner or probes live websites.
+Research repository auditing the reliability, missing-data uncertainty, parametric sensitivity, and provider-clustered temporal dynamics of public post-quantum TLS readiness and Harvest Now, Decrypt Later (HNDL) risk scoring on the pinned [Q-Day India](https://github.com/JyotirmoyLaha/Q-Day-India) dataset (3,918 observations across 570 websites and 8 snapshots). This workspace never invokes the scanner or probes live websites.
 
-## Contents
+## Repository Layout
 
-- `data/dataset_pin.json` & `data/pinned_scan.schema.json`: pinned upstream commit hashes (`5d6293e6c1ed91560cfeb0b385ef089a6c0ee633`) and SHA-256 checksums for strict reproducibility.
-- `data/raw/`: byte-for-byte preserved snapshot files recovered from pinned commits (untouched original records).
-- `data/processed/master_dataset.csv`: sanitized longitudinal observation table with direct hostname/IP/org-banner leaks redacted, explicit `http_cdn_status`, and decoupled security dimensions (`default_kex_status`, `supported_pq_status`, `cert_auth_status`, `cert_validity_status`).
-- `data/processed/source_manifest.csv` & `validation_report.json`: upstream provenance, `grade.go` / `scan.go` hashes, and schema/Git verification status.
+- `paper/`: LaTeX preprint manuscript (`main.tex`), verified BibTeX (`references.bib`), and compiled PDF (`preprint.pdf`).
+- `data/dataset_pin.json` & `data/pinned_scan.schema.json`: pinned upstream commit hashes (`5d6293e6c1ed91560cfeb0b385ef089a6c0ee633`), schema, and SHA-256 checksums.
+- `data/raw/` & `data/processed/`: preserved upstream JSON snapshots and sanitized tabular dataset (`master_dataset.csv`, `source_manifest.csv`, `validation_report.json`). *Privacy note:* while upstream CC BY 4.0 snapshots remain preserved in prior commits without rewriting history, external archival preprint releases should redistribute only `dataset_pin.json`, `scripts/download_data.py`, and aggregate `results/`/`reports/` (excluding raw/site-level rosters).
 - `scripts/`:
-  - Phase 1 pipeline: `common.py`, `download_data.py`, `validate_data.py`, `preprocess.py`, `explore.py`.
-  - Phase 2 experiments & plots: `missingness_analysis.py`, `sensitivity_analysis.py`, `temporal_analysis.py`, `uncertainty_framework.py`, `generate_figures.py`.
-- `results/`: aggregate CSV summaries, JSON statistical outputs, `pseudonymization_audit.json`, and publication-quality PNG figures (`fig1_*` to `fig4_*`).
-- `reports/`: `literature_review.md`, `data_audit.md`, `potential_research_gaps.md`, `phase2_findings.md`, `research_contribution.md`, and `limitations.md`.
-- `tests/test_pipeline.py`: recomputation, provenance, sanitization, and Phase 2 invariant tests.
+  - Core & provenance: `common.py`, `download_data.py`, `validate_data.py`, `preprocess.py`, `explore.py`, `verify_raw_recomputation.py`.
+  - Statistical & sensitivity experiments: `missingness_analysis.py`, `sensitivity_analysis.py`, `temporal_analysis.py`, `uncertainty_framework.py`, `generate_figures.py`.
+- `results/`: aggregate CSV/JSON tables, `raw_json_independent_audit.json`, `pseudonymization_audit.json`, and 300-DPI figures (`fig1_*`–`fig4_*`).
+- `reports/`: `literature_review.md`, `reference_verification.md`, `corrections_log.md`, `final_scientific_audit.md`, `phase2_findings.md`, `research_contribution.md`, `limitations.md`, `data_audit.md`, `potential_research_gaps.md`.
+- `tests/test_pipeline.py`: automated recomputation, provenance, sanitization, and statistical invariant checks.
 
-Upstream scanner and grading code are MIT licensed; upstream scan JSON data in `data/raw/` are licensed CC BY 4.0. Only aggregate findings are published; raw `website_id` digests are unsalted SHA-256 hashes over a public target list and must not be published alongside site-level rosters.
+## Reproduce from a Clean Environment
 
-## Reproduce
-
-Python 3.10+ is recommended. From `pqc-readiness-research/`:
+Python 3.13+ recommended (exact pinned dependencies in `requirements.txt`, fixed RNG seed `20261206` across all scripts):
 
 ```bash
-py -3 -m pip install -r requirements.txt
-py -3 -m scripts.download_data
-py -3 -m scripts.validate_data
-py -3 -m scripts.preprocess
-py -3 -m scripts.explore
-py -3 -m scripts.missingness_analysis
-py -3 -m scripts.sensitivity_analysis
-py -3 -m scripts.temporal_analysis
-py -3 -m scripts.uncertainty_framework
-py -3 -m scripts.generate_figures
-py -3 -m pytest -v
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+python -m scripts.download_data
+python -m scripts.validate_data
+python -m scripts.preprocess
+python -m scripts.explore
+python -m scripts.verify_raw_recomputation
+python -m scripts.missingness_analysis
+python -m scripts.sensitivity_analysis
+python -m scripts.temporal_analysis
+python -m scripts.uncertainty_framework
+python -m scripts.generate_figures
+python -m pytest -v
 ```

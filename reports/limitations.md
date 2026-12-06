@@ -1,22 +1,10 @@
 # Methodological Limitations and Scope Boundaries
 
-1. **Non-Probability Target Roster & No National Generalization:**
-   - The underlying dataset tracks a curated roster (495 sites in Snapshot 1; 489 verified sites in Snapshots 2–8, 570 unique hostnames total) across 10 unbalanced sectors ($n=15$ in `telecom` to $n=95$ in `government`). Because sites were not probability-sampled from India's complete domain space, all estimates apply strictly to the observed Q-Day India target cohort and cannot be generalized as national-level prevalence across all Indian institutions.
-
-2. **Public TLS Edge Visibility Only (No Origin or Internal Cryptography):**
-   - Active probes connect solely to `host:443` and inspect one public TLS endpoint per hostname. Among `2026-11-30` `A`/`A+` sites, `71.90%` (197/274) terminate at a detected CDN edge (`cloudflare`, `cloudfront`, `akamai`, `fastly`, `other`), and `223` reachable sites lack recognized CDN response headers (which may still sit behind unlabeled proxies or WAFs). Back-end origin links, internal networks, databases, VPNs, email (`SMTP`), and codebases are unobserved.
-
-3. **Short Observation Window and Unversioned Scanner / Vantage Changes:**
-   - The stable panel spans **39 days** (7 weekly scans from `2026-10-22` to `2026-11-30`). Between `2026-10-21` and `2026-10-22`, both the target roster (81 dropped / 75 added) and `scanner/internal/scan/scan.go` changed while `scannerVersion` remained `"1.0.0"`. Between `2026-10-22` and `2026-10-26`, execution shifted from a local IST Windows host to Linux GitHub Actions runners, inducing differential timeout attrition (`15.56%` among classical sites vs. `1.20%` among PQ sites).
-
-4. **Absence of Empirical Ground Truth for Data Sensitivity and Retention ($X, w_s$):**
-   - Every observation's `shelf_life_years` is identical to its hardcoded sector default (`1` to `25` years), and `sectorWeights` are heuristic constants (`0.2` to `1.0`). No empirical organizational retention schedules, data classification inventories, or breach/compromise outcomes exist in the dataset. Consequently, neither the upstream score nor the 5D uncertainty envelope can claim criterion-validated predictive accuracy.
-
-5. **Small Number of Infrastructure Clusters & Heuristic CDN Labeling:**
-   - `http_cdn_status` derives from HTTP `HEAD /` response headers rather than authoritative BGP/ASN ownership records; `16` reachable sites in `2026-11-30` failed the `HEAD` probe (`unknown_head_failed`), leaving their edge provider unobserved. Moreover, when `ICC = 0.516` across only 7 `http_cdn_status` groups, cluster-robust standard errors and cluster bootstraps have few degrees of freedom ($k=7$), so cluster-adjusted variance estimates are themselves approximate.
-
-6. **Residual Quasi-Identifier Risk Despite Direct-Leak Sanitization:**
-   - Although `scripts/preprocess.py` removes all direct hostnames, IPv4/IPv6 addresses, and organization-specific `http_server` banners from `master_dataset.csv`, `website_id` remains an unsalted SHA-256 digest of the hostname (100% invertible by anyone holding the public `Q-Day-India` roster), and certificate issuer/expiry/subsector combinations uniquely identify `91.8%` of sites in a single snapshot. All published outputs therefore remain strictly aggregated.
-
-7. **Classical Cryptography Not Claimed Broken Today:**
-   - Classical RSA (`>=2048`-bit) and ECDSA/X25519 remain secure against known classical attacks today; HNDL exposure reflects future cryptanalytically relevant quantum risk (CRQC) rather than an active breach or classical cryptanalytic break.
+1. **Non-Probability Target Roster & No National Generalization:** Curated roster (`495` sites in S1; `489` fixed sites in S2–S8; `570` unique hostnames) with imbalanced sector sizes (`15`–`95`). Findings apply strictly to the observed Q-Day India cohort, not India's overall digital infrastructure.
+2. **Public Edge Visibility Only:** Probes target `host:443` only; `71.90%` (`197/274`) of `A/A+` sites on `2026-11-30` terminate at a detected CDN, while origin servers, internal networks, VPNs, email (`SMTP`), and codebases remain unobserved.
+3. **Short Window & Uncontrolled Execution Differences:** Seven stable weekly scans span 39 days. Between `2026-10-21` and `2026-10-22`, the roster (`-81/+75`) and `scan.go` changed under static `scannerVersion="1.0.0"`. Between `2026-10-22` and `2026-10-26`, execution metadata shifted from local Windows (`10.138.29.94`, `+05:30`) to Linux GitHub Actions (`10.1.0.*`, `Z`); observational data cannot isolate scanner location from concurrent network or target-side firewall changes.
+4. **Unidentifiability of MAR vs. MNAR:** Statistical tests reject MCAR ($p = 1.00 \times 10^{-5}$ across sectors; Fisher $p = 1.75 \times 10^{-9}$ for S2->S3 attrition), but observed data alone cannot differentiate MAR from MNAR (Little & Rubin, 2019).
+5. **No Empirical Ground Truth for Retention or Breaches:** `100%` of `shelf_life_years` values equal hardcoded sector constants (`1`–`25` yrs), and `sectorWeights` are uncalibrated priors (`0.2`–`1.0`). Neither upstream scoring nor our sensitivity envelopes establish criterion predictive validity.
+6. **Skewed Cluster Sizes & Heuristic CDN Labels:** Even in the `k=225` primary clustering model, five large CDN clusters (`n=6`–`60`) induce size skewness, making cluster-robust CIs approximate. `http_cdn` relies on `HEAD /` response headers and is unobserved for `16` reachable sites where `HEAD` failed (`unknown_head_failed`).
+7. **Privacy Governance of Redistributed Records:** Raw JSONs (`data/raw/*.json`) currently stored in earlier Git commits contain `host` and `org` institution labels; archival preprint publication should exclude raw and site-level files (via explicit approval) and retain only `dataset_pin.json` + `scripts/download_data.py` + aggregate outputs.
+8. **Classical Cryptography Security Status:** Classical RSA ($\ge 2048$-bit) and ECDSA/X25519 are not claimed broken today; HNDL exposure pertains to passive harvesting against future CRQCs, whereas certificate signatures govern future quantum authentication rather than passive decryption.

@@ -1,0 +1,101 @@
+{
+  "raw_snapshots": 8,
+  "raw_total_observations": 3918,
+  "raw_unique_hosts": 570,
+  "raw_total_reachable": 3607,
+  "raw_total_unreachable": 311,
+  "raw_stable_cohort_hosts": 489,
+  "raw_s2_to_s8_both_reachable": 442,
+  "raw_s2_to_s8_pq_up": 28,
+  "raw_s2_to_s8_pq_down": 2,
+  "by_snapshot": {
+    "2026-10-21": {
+      "n_total": 495,
+      "n_reachable": 463,
+      "n_unreachable": 32,
+      "n_default_pq": 242,
+      "cc_pq_pct": 52.268,
+      "cc_hndl_mean": 30.238,
+      "naive_hndl_mean": 28.283,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-10-22": {
+      "n_total": 489,
+      "n_reachable": 476,
+      "n_unreachable": 13,
+      "n_default_pq": 251,
+      "cc_pq_pct": 52.731,
+      "cc_hndl_mean": 30.061,
+      "naive_hndl_mean": 29.262,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-10-26": {
+      "n_total": 489,
+      "n_reachable": 441,
+      "n_unreachable": 48,
+      "n_default_pq": 256,
+      "cc_pq_pct": 58.05,
+      "cc_hndl_mean": 25.247,
+      "naive_hndl_mean": 22.769,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-11-02": {
+      "n_total": 489,
+      "n_reachable": 446,
+      "n_unreachable": 43,
+      "n_default_pq": 269,
+      "cc_pq_pct": 60.314,
+      "cc_hndl_mean": 24.686,
+      "naive_hndl_mean": 22.515,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-11-09": {
+      "n_total": 489,
+      "n_reachable": 447,
+      "n_unreachable": 42,
+      "n_default_pq": 270,
+      "cc_pq_pct": 60.403,
+      "cc_hndl_mean": 23.409,
+      "naive_hndl_mean": 21.399,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-11-16": {
+      "n_total": 489,
+      "n_reachable": 443,
+      "n_unreachable": 46,
+      "n_default_pq": 271,
+      "cc_pq_pct": 61.174,
+      "cc_hndl_mean": 23.086,
+      "naive_hndl_mean": 20.914,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-11-23": {
+      "n_total": 489,
+      "n_reachable": 445,
+      "n_unreachable": 44,
+      "n_default_pq": 275,
+      "cc_pq_pct": 61.798,
+      "cc_hndl_mean": 22.703,
+      "naive_hndl_mean": 20.661,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    },
+    "2026-11-30": {
+      "n_total": 489,
+      "n_reachable": 446,
+      "n_unreachable": 43,
+      "n_default_pq": 276,
+      "cc_pq_pct": 61.883,
+      "cc_hndl_mean": 22.733,
+      "naive_hndl_mean": 20.734,
+      "grade_mismatches": 0,
+      "hndl_mismatches": 0
+    }
+  }
+}

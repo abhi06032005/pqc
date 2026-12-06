@@ -1,6 +1,7 @@
-pandas>=2.1
-numpy>=1.26
-scipy>=1.11
-matplotlib>=3.8
-pytest>=8.0
-jsonschema>=4.19
+pandas==3.0.5
+numpy==2.5.1
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.1.1
+jsonschema==4.26.0
+pypdf==6.15.0
