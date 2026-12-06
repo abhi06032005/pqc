@@ -1,0 +1,18 @@
+# Nested upstream repository clone (fetched via scripts/download_data.py)
+data/source_repo/
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Jupyter and OS artifacts
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+
+# Local environment files
+.env

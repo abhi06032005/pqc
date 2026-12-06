@@ -1,0 +1,11 @@
+sector,observations,unique_websites,reachable,default_pq,default_pq_percent_reachable
+government,95,95,66,30,45.455
+education,94,94,90,28,31.111
+banking,64,64,61,35,57.377
+ecommerce,40,40,40,37,92.5
+insurance,39,39,38,31,81.579
+healthcare,38,38,36,22,61.111
+media,38,38,38,35,92.105
+stock_broking,36,36,36,29,80.556
+payments,30,30,30,22,73.333
+telecom,15,15,11,7,63.636

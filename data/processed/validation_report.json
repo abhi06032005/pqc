@@ -1,0 +1,5 @@
+{
+  "snapshot_files": 8,
+  "schema": "upstream schemas/scan.schema.json",
+  "errors": []
+}

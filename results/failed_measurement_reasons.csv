@@ -1,0 +1,5 @@
+error_code,observations,percent_of_unreachable
+TIMEOUT,234,75.241
+TLS_FAIL,37,11.897
+DNS_FAIL,21,6.752
+REFUSED,19,6.109

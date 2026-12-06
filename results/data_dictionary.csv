@@ -1,0 +1,55 @@
+column_or_source_path,source_json_path,type,meaning,derivation
+cert_chain_signature_algorithms,cert.chainSignatureAlgorithms,array,Signature algorithms reported for the certificate chain.,Copied from source JSON; no scoring or imputation.
+cert_curve,cert.curve,string,"Leaf certificate public-key curve, when applicable.",Copied from source JSON; no scoring or imputation.
+cert_issuer,cert.issuer,string,Leaf certificate issuer name.,Copied from source JSON; no scoring or imputation.
+cert_key_algorithm,cert.keyAlgorithm,string,Leaf certificate public-key algorithm.,Copied from source JSON; no scoring or imputation.
+cert_key_size,cert.keySize,integer,Leaf certificate public-key size as reported by the scanner.,Copied from source JSON; no scoring or imputation.
+cert_not_after,cert.notAfter,string,Leaf certificate expiration timestamp.,Copied from source JSON; no scoring or imputation.
+cert_signature_algorithm,cert.signatureAlgorithm,string,Leaf certificate signature algorithm.,Copied from source JSON; no scoring or imputation.
+cert_valid,cert.valid,boolean,Whether the scanner validated the certificate chain and hostname.,Copied from source JSON; no scoring or imputation.
+cert_validation_error,cert.validationError,string,"Certificate validation failure detail, when present.",Copied from source JSON; no scoring or imputation.
+error_code,error.code,string,"Classified failure reason for an unreachable site, when available.",Copied from source JSON; no scoring or imputation.
+error_detail,error.detail,string,"Failure detail for an unreachable site, when available.",Copied from source JSON; no scoring or imputation.
+go_version,goVersion,string,Go toolchain version.,Copied from source JSON; no scoring or imputation.
+grade,grade,null|string,Source quantum key-exchange grade; null when unreachable.,Copied from source JSON; no scoring or imputation.
+hndl_risk,hndlRisk,integer,Source 0–100 HNDL prioritization score; unreachable rows encode zero.,Copied from source JSON; no scoring or imputation.
+(raw JSON field),host,string,Source hostname; used to create website_id and omitted from processed CSV.,Copied from source JSON; no scoring or imputation.
+http_cdn,http.cdn,null|string,Heuristic CDN label from response headers; null means no detected label.,Copied from source JSON; no scoring or imputation.
+http_hsts,http.hsts,boolean,Whether the HTTPS HEAD response included HSTS.,Copied from source JSON; no scoring or imputation.
+http_server,http.server,string,"HTTP Server response header, when present.",Copied from source JSON; no scoring or imputation.
+hygiene_flags,hygieneFlags,array,Source list of classical TLS/certificate hygiene flags.,Copied from source JSON; no scoring or imputation.
+(raw JSON field),org,string,Source organization label; retained in raw JSON only.,Copied from source JSON; no scoring or imputation.
+probe_default_detail,probes.default.detail,string,"Default TLS probe detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_default_ok,probes.default.ok,boolean,Whether the default TLS probe succeeded.,Copied from source JSON; no scoring or imputation.
+probe_head_detail,probes.head.detail,string,"HTTPS HEAD request detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_head_ok,probes.head.ok,boolean,Whether the HTTPS HEAD request succeeded.,Copied from source JSON; no scoring or imputation.
+probe_legacy_detail,probes.legacy.detail,string,"Legacy TLS probe detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_legacy_ok,probes.legacy.ok,boolean,Whether the TLS 1.0/1.1 probe succeeded.,Copied from source JSON; no scoring or imputation.
+probe_pq_alt_detail,probes.pqAlt.detail,string,"Alternative-hybrid probe detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_pq_alt_ok,probes.pqAlt.ok,boolean,Raw result of the alternative-hybrid probe.,Copied from source JSON; no scoring or imputation.
+probe_pq_only_detail,probes.pqOnly.detail,string,"X25519MLKEM768-only probe detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_pq_only_ok,probes.pqOnly.ok,boolean,Raw result of the X25519MLKEM768-only probe.,Copied from source JSON; no scoring or imputation.
+probe_tls13_detail,probes.tls13.detail,string,"TLS 1.3-only probe detail, when present.",Copied from source JSON; no scoring or imputation.
+probe_tls13_ok,probes.tls13.ok,boolean,Whether the TLS 1.3-only probe succeeded.,Copied from source JSON; no scoring or imputation.
+reachable,reachable,boolean,Whether at least one handshake produced a usable TLS result.,Copied from source JSON; no scoring or imputation.
+measurement_timestamp,scannedAt,string,Source measurement timestamp.,Copied from source JSON; no scoring or imputation.
+scanner_version,scannerVersion,string,Scanner version.,Copied from source JSON; no scoring or imputation.
+sector,sector,string,Source industry sector classification.,Copied from source JSON; no scoring or imputation.
+shelf_life_years,shelfLifeYears,integer,Assumed data secrecy lifetime in years from target metadata.,Copied from source JSON; no scoring or imputation.
+subsector,subsector,string,Source subsector classification when supplied.,Copied from source JSON; no scoring or imputation.
+tls_alpn,tls.alpn,string,Application protocol negotiated in the selected handshake.,Copied from source JSON; no scoring or imputation.
+tls_cipher_suite,tls.cipherSuite,string,Cipher suite observed in the selected handshake.,Copied from source JSON; no scoring or imputation.
+tls_default_group,tls.defaultGroup,string,Key-exchange group observed in the selected/default handshake result.,Copied from source JSON; no scoring or imputation.
+tls_legacy_enabled,tls.legacyEnabled,boolean,Whether the legacy TLS probe succeeded.,Copied from source JSON; no scoring or imputation.
+tls_max_version,tls.maxVersion,string,Highest TLS version observed for the selected handshake.,Copied from source JSON; no scoring or imputation.
+tls_pq_secp256r1mlkem768,tls.pqHybrid.secp256r1mlkem768,boolean,Whether the alternative P-256+ML-KEM-768 probe succeeded.,Copied from source JSON; no scoring or imputation.
+tls_pq_secp384r1mlkem1024,tls.pqHybrid.secp384r1mlkem1024,boolean,Whether the alternative P-384+ML-KEM-1024 probe succeeded.,Copied from source JSON; no scoring or imputation.
+tls_pq_x25519mlkem768,tls.pqHybrid.x25519mlkem768,boolean,Whether the X25519+ML-KEM-768 probe succeeded.,Copied from source JSON; no scoring or imputation.
+verified,verified,boolean,Source flag for target ownership verification.,Copied from source JSON; no scoring or imputation.
+measurement_date,scannedAt,date,UTC date component of scannedAt.,Derived from source timestamp.
+snapshot_label_date,source filename,date,Date label embedded in data/scans filename.,Copied from manifest source path.
+source_snapshot_id,source filename,string,Dated source snapshot identifier.,Copied from source filename.
+source_commit,Git history,SHA,Commit that added or modified the dated snapshot.,Copied from Git history.
+source_sha256,raw bytes,SHA-256,Checksum of the exact preserved source JSON.,Calculated over preserved bytes.
+grading_code_sha256,scanner/internal/grade/grade.go,SHA-256,Scoring source checksum at the snapshot commit.,Calculated over Git blob.
+website_id,host,string,Stable full SHA-256 pseudonym for longitudinal joins.,Derived from hostname; source hostname omitted.
