@@ -34,13 +34,19 @@ probe_legacy_ok,3918,274,6.993
 probe_pq_alt_ok,3918,274,6.993
 probe_pq_only_ok,3918,274,6.993
 probe_tls13_ok,3918,274,6.993
+cert_auth_status,3918,0,0.0
+cert_validity_status,3918,0,0.0
+compat_fallback_used,3918,0,0.0
+default_kex_status,3918,0,0.0
 go_version,3918,0,0.0
 grading_code_sha256,3918,0,0.0
 hndl_risk,3918,0,0.0
+http_cdn_status,3918,0,0.0
 hygiene_flags,3918,0,0.0
 measurement_date,3918,0,0.0
 measurement_timestamp,3918,0,0.0
 reachable,3918,0,0.0
+scan_code_sha256,3918,0,0.0
 scanner_version,3918,0,0.0
 sector,3918,0,0.0
 shelf_life_years,3918,0,0.0
@@ -49,5 +55,6 @@ source_commit,3918,0,0.0
 source_sha256,3918,0,0.0
 source_snapshot_id,3918,0,0.0
 subsector,3918,0,0.0
+supported_pq_status,3918,0,0.0
 verified,3918,0,0.0
 website_id,3918,0,0.0

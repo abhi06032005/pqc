@@ -1,0 +1,37 @@
+{
+  "latest_snapshot_id": "2026-11-30",
+  "overall_observations": 3918,
+  "overall_unreachable": 311,
+  "overall_unreachable_pct": 7.938,
+  "latest_cc_pq_pct": 61.883,
+  "latest_manski_pq_bounds": [
+    56.442,
+    65.235
+  ],
+  "latest_cc_hndl_mean": 22.733,
+  "latest_naive_zero_hndl_mean": 20.734,
+  "latest_manski_hndl_bounds": [
+    20.734,
+    28.137
+  ],
+  "latest_ipw_sector_adjusted_pq_pct": 60.681,
+  "latest_ipw_sector_adjusted_hndl_mean": 24.607,
+  "nonrandom_missingness_across_sectors_chi2": 82.041,
+  "nonrandom_missingness_across_sectors_dof": 9,
+  "nonrandom_missingness_across_sectors_pvalue": 6.347522740976556e-14,
+  "missingness_across_snapshots_chi2": 25.941,
+  "missingness_across_snapshots_dof": 7,
+  "missingness_across_snapshots_pvalue": 0.0005160917398009194,
+  "s2_to_s3_attrition_among_s2_pq_pct": 1.195,
+  "s2_to_s3_attrition_among_s2_classical_pct": 15.556,
+  "s2_to_s3_differential_attrition_chi2": 31.381,
+  "s2_to_s3_differential_attrition_pvalue": 2.1207426463901227e-08,
+  "s2_to_s3_cc_jump_pp": 5.319,
+  "s2_vs_s3_manski_pq_overlap": true,
+  "s2_vs_s8_manski_pq_overlap": false,
+  "sector_pairs_total": 45,
+  "sector_pairs_with_overlapping_manski_pq_bounds": 9,
+  "sector_pairs_with_overlapping_manski_hndl_bounds": 5,
+  "max_sector_manski_pq_width_pp": 30.526,
+  "max_sector_naive_zero_inflation_pp": 30.526
+}

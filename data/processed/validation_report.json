@@ -1,5 +1,13 @@
 {
   "snapshot_files": 8,
-  "schema": "upstream schemas/scan.schema.json",
+  "schema": "upstream schemas/scan.schema.json (or pinned copy)",
+  "provenance": {
+    "pinned_head_commit": "5d6293e6c1ed91560cfeb0b385ef089a6c0ee633",
+    "pin_entries_verified": 9,
+    "upstream_git_available": true,
+    "upstream_git_entries_verified": 9,
+    "pin_verified": true,
+    "upstream_git_verified": true
+  },
   "errors": []
 }

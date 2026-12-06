@@ -1,0 +1,60 @@
+{
+  "total_observations": 3918,
+  "unique_websites": 570,
+  "raw_host_count": 570,
+  "pre_sanitization_leaks": {
+    "error_detail": {
+      "raw_host_rows": 23,
+      "ipv4_rows": 257,
+      "ipv6_rows": 16,
+      "org_banner_rows": 0
+    },
+    "cert_validation_error": {
+      "raw_host_rows": 11,
+      "ipv4_rows": 0,
+      "ipv6_rows": 0,
+      "org_banner_rows": 0
+    },
+    "http_server": {
+      "raw_host_rows": 0,
+      "ipv4_rows": 0,
+      "ipv6_rows": 0,
+      "org_banner_rows": 88
+    }
+  },
+  "post_sanitization_leaks": {
+    "error_detail": {
+      "raw_host_rows": 0,
+      "ipv4_rows": 0,
+      "ipv6_rows": 0,
+      "org_banner_rows": 0
+    },
+    "cert_validation_error": {
+      "raw_host_rows": 0,
+      "ipv4_rows": 0,
+      "ipv6_rows": 0,
+      "org_banner_rows": 0
+    },
+    "http_server": {
+      "raw_host_rows": 0,
+      "ipv4_rows": 0,
+      "ipv6_rows": 0,
+      "org_banner_rows": 0
+    }
+  },
+  "website_id_hashing": {
+    "algorithm": "unsalted_sha256_of_lowercase_host",
+    "public_roster_reversible": true,
+    "reversible_sites_from_raw_roster": 570,
+    "note": "Deterministic unsalted SHA-256 enables exact longitudinal linkage locally, but any party with the public Q-Day-India target roster can invert 100% of website_id values."
+  },
+  "quasi_identifier_uniqueness_latest_snapshot": {
+    "snapshot_id": "2026-11-30",
+    "total_sites": 489,
+    "reachable_sites": 446,
+    "unique_on_sector_subsector_issuer_expiry_server_cdn": 449,
+    "unique_pct_all_latest": 91.82,
+    "reachable_unique_on_sector_subsector_issuer_expiry": 429,
+    "reachable_unique_pct_latest": 96.188
+  }
+}

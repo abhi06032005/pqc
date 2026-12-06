@@ -30,7 +30,17 @@
   "default_without_probe_support_snapshot_count": 4,
   "latest_default_pq_invalid_certificate": 2,
   "latest_classical_cert_with_default_pq": 276,
-  "latest_unclassified_cdn_pct_reachable": 53.58744394618834,
+  "latest_unclassified_cdn_pct_reachable": 53.587443946188344,
+  "latest_cdn_status_counts": {
+    "unknown_no_header_match": 223,
+    "cloudfront": 60,
+    "cloudflare": 54,
+    "akamai": 52,
+    "unreachable": 43,
+    "other": 35,
+    "unknown_head_failed": 16,
+    "fastly": 6
+  },
   "paired_reference_snapshot": "2026-10-22",
   "matched_stable_baseline_latest": 489,
   "matched_both_reachable": 442,

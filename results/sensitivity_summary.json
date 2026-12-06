@@ -1,0 +1,69 @@
+{
+  "latest_snapshot_id": "2026-11-30",
+  "reachable_sites": 446,
+  "exposed_sites_baseline_gt0": 172,
+  "baseline_exact_reproduction_mismatches": {
+    "grade": 0,
+    "hndl": 0
+  },
+  "deterministic_scenarios_count": 13,
+  "deterministic_min_site_spearman_all": 0.8633,
+  "deterministic_min_site_spearman_exposed": 0.983,
+  "deterministic_min_site_kendall_exposed": 0.9558,
+  "deterministic_min_sector_spearman": 0.8545,
+  "deterministic_min_sector_kendall": 0.7333,
+  "monte_carlo_reps": 2000,
+  "mc_site_spearman_all_median_iqr": [
+    0.8674,
+    0.8563,
+    0.8746
+  ],
+  "mc_site_spearman_exposed_median_p05_p95": [
+    0.9288,
+    0.8637,
+    0.9501
+  ],
+  "mc_site_kendall_exposed_median_p05_p95": [
+    0.8068,
+    0.7164,
+    0.8494
+  ],
+  "mc_sector_spearman_median_p05_p95": [
+    0.9152,
+    0.7935,
+    0.9879
+  ],
+  "mc_sector_kendall_median_p05_p95": [
+    0.8222,
+    0.6444,
+    0.9556
+  ],
+  "sobol_top_drivers_exposed_hndl": [
+    {
+      "output_quantity": "exposed_sites_mean_hndl",
+      "parameter": "alpha_shelf_vs_sector",
+      "first_order_Si": 0.7003,
+      "total_order_STi": 0.7243
+    },
+    {
+      "output_quantity": "exposed_sites_mean_hndl",
+      "parameter": "shelf_life_scale",
+      "first_order_Si": 0.1775,
+      "total_order_STi": 0.2232
+    },
+    {
+      "output_quantity": "exposed_sites_mean_hndl",
+      "parameter": "sector_weight_contrast",
+      "first_order_Si": 0.1036,
+      "total_order_STi": 0.1514
+    }
+  ],
+  "supplementary_2026_10_26_grade_B_check": {
+    "grade_B_count": 7,
+    "grade_B_mean_hndl_baseline": 16.714,
+    "grade_B_mean_hndl_no_partial_credit": 55.429,
+    "site_spearman_all": 0.9936,
+    "site_spearman_exposed": 0.9347,
+    "site_kendall_exposed": 0.9376
+  }
+}

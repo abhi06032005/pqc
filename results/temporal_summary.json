@@ -1,0 +1,74 @@
+{
+  "snapshot1_dropped": 81,
+  "snapshot1_added": 75,
+  "stable_cohort_sites": 489,
+  "stable_cohort_snapshots": 7,
+  "stable_cohort_observations": 3423,
+  "reachability_trajectories": {
+    "always_reachable_7of7": 431,
+    "single_snapshot_reachable_1of7": 31,
+    "intermittent_reachability_2to6": 19,
+    "never_reachable_0of7": 8
+  },
+  "default_pq_trajectories": {
+    "persistent_pq_default": 242,
+    "never_pq_default": 172,
+    "insufficient_reachability_le1": 39,
+    "monotonic_upward_adoption": 28,
+    "intermittent_oscillating_pq": 6,
+    "monotonic_downward_regression": 2
+  },
+  "grade_trajectories": {
+    "persistent_same_grade": 381,
+    "insufficient_reachability_le1": 39,
+    "grade_changed_with_default_kex": 36,
+    "grade_changed_cert_validity_only": 17,
+    "grade_changed_probe_support_only": 10,
+    "grade_changed_other": 5,
+    "grade_changed_legacy_tls_only": 1
+  },
+  "sites_with_gt1_grade_while_reachable": 69,
+  "sites_changing_cdn_status": 32,
+  "sites_using_compat_fallback_ever": 3,
+  "intermittent_pq_sites": 6,
+  "intermittent_pq_all_other_cdn": true,
+  "volt_adc_upward_switches_of_28": 11,
+  "latest_cdn_clustering": {
+    "n_reachable": 446,
+    "pq_pct": 61.883,
+    "naive_se_pct": 2.302,
+    "icc_by_http_cdn_status": 0.5164,
+    "deff_by_http_cdn_status": 70.5,
+    "n_eff_by_http_cdn_status": 6.33,
+    "cr1_se_by_http_cdn_status_pct": 18.813,
+    "icc_by_edge_server_cluster": 0.5161,
+    "deff_by_edge_server_cluster": 30.694,
+    "n_eff_by_edge_server_cluster": 14.53,
+    "cr1_se_by_edge_server_cluster_pct": 11.712,
+    "icc_by_cert_issuer": 0.2597,
+    "deff_by_cert_issuer": 6.24,
+    "r2_sector_only": 0.1975,
+    "r2_cdn_status_only": 0.4347,
+    "r2_sector_plus_cdn": 0.4653
+  },
+  "s2_to_s8_paired_analysis": {
+    "matched_both_reachable": 442,
+    "not_both_reachable": 47,
+    "pq_up": 28,
+    "pq_down": 2,
+    "net_gain_pp": 5.882,
+    "site_bootstrap_ci95_pp": [
+      3.62,
+      8.371
+    ],
+    "edge_cluster_bootstrap_ci95_pp": [
+      2.409,
+      14.0
+    ],
+    "naive_exact_binomial_p": 8.67992639541626e-07,
+    "excluding_volt_adc_cluster_up": 17,
+    "excluding_volt_adc_binomial_p": 0.000728607177734375,
+    "s2_observed_pq_count_of_489": 251,
+    "s8_observed_pq_count_of_489": 276
+  }
+}

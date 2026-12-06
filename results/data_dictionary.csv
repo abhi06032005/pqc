@@ -7,16 +7,16 @@ cert_key_size,cert.keySize,integer,Leaf certificate public-key size as reported 
 cert_not_after,cert.notAfter,string,Leaf certificate expiration timestamp.,Copied from source JSON; no scoring or imputation.
 cert_signature_algorithm,cert.signatureAlgorithm,string,Leaf certificate signature algorithm.,Copied from source JSON; no scoring or imputation.
 cert_valid,cert.valid,boolean,Whether the scanner validated the certificate chain and hostname.,Copied from source JSON; no scoring or imputation.
-cert_validation_error,cert.validationError,string,"Certificate validation failure detail, when present.",Copied from source JSON; no scoring or imputation.
+cert_validation_error,cert.validationError,string,Sanitized certificate validation error category (SAN hostnames redacted).,Sanitized in processed CSV to strip hostnames/IPs/org banners.
 error_code,error.code,string,"Classified failure reason for an unreachable site, when available.",Copied from source JSON; no scoring or imputation.
-error_detail,error.detail,string,"Failure detail for an unreachable site, when available.",Copied from source JSON; no scoring or imputation.
+error_detail,error.detail,string,Sanitized failure mode category (raw hostnames and IPs redacted in processed CSV).,Sanitized in processed CSV to strip hostnames/IPs/org banners.
 go_version,goVersion,string,Go toolchain version.,Copied from source JSON; no scoring or imputation.
 grade,grade,null|string,Source quantum key-exchange grade; null when unreachable.,Copied from source JSON; no scoring or imputation.
-hndl_risk,hndlRisk,integer,Source 0–100 HNDL prioritization score; unreachable rows encode zero.,Copied from source JSON; no scoring or imputation.
+hndl_risk,hndlRisk,integer,Source 0-100 HNDL prioritization score; unreachable rows encode zero.,Copied from source JSON; no scoring or imputation.
 (raw JSON field),host,string,Source hostname; used to create website_id and omitted from processed CSV.,Copied from source JSON; no scoring or imputation.
-http_cdn,http.cdn,null|string,Heuristic CDN label from response headers; null means no detected label.,Copied from source JSON; no scoring or imputation.
+http_cdn,http.cdn,null|string,Heuristic CDN label from response headers; null means no detected label or failed probe.,Copied from source JSON; no scoring or imputation.
 http_hsts,http.hsts,boolean,Whether the HTTPS HEAD response included HSTS.,Copied from source JSON; no scoring or imputation.
-http_server,http.server,string,"HTTP Server response header, when present.",Copied from source JSON; no scoring or imputation.
+http_server,http.server,string,HTTP Server response header with custom org-identifying banners redacted.,Sanitized in processed CSV to strip hostnames/IPs/org banners.
 hygiene_flags,hygieneFlags,array,Source list of classical TLS/certificate hygiene flags.,Copied from source JSON; no scoring or imputation.
 (raw JSON field),org,string,Source organization label; retained in raw JSON only.,Copied from source JSON; no scoring or imputation.
 probe_default_detail,probes.default.detail,string,"Default TLS probe detail, when present.",Copied from source JSON; no scoring or imputation.
@@ -46,10 +46,17 @@ tls_pq_secp256r1mlkem768,tls.pqHybrid.secp256r1mlkem768,boolean,Whether the alte
 tls_pq_secp384r1mlkem1024,tls.pqHybrid.secp384r1mlkem1024,boolean,Whether the alternative P-384+ML-KEM-1024 probe succeeded.,Copied from source JSON; no scoring or imputation.
 tls_pq_x25519mlkem768,tls.pqHybrid.x25519mlkem768,boolean,Whether the X25519+ML-KEM-768 probe succeeded.,Copied from source JSON; no scoring or imputation.
 verified,verified,boolean,Source flag for target ownership verification.,Copied from source JSON; no scoring or imputation.
-measurement_date,scannedAt,date,UTC date component of scannedAt.,Derived from source timestamp.
-snapshot_label_date,source filename,date,Date label embedded in data/scans filename.,Copied from manifest source path.
-source_snapshot_id,source filename,string,Dated source snapshot identifier.,Copied from source filename.
-source_commit,Git history,SHA,Commit that added or modified the dated snapshot.,Copied from Git history.
-source_sha256,raw bytes,SHA-256,Checksum of the exact preserved source JSON.,Calculated over preserved bytes.
-grading_code_sha256,scanner/internal/grade/grade.go,SHA-256,Scoring source checksum at the snapshot commit.,Calculated over Git blob.
-website_id,host,string,Stable full SHA-256 pseudonym for longitudinal joins.,Derived from hostname; source hostname omitted.
+measurement_date,scannedAt,date,UTC calendar date derived from scannedAt.,Derived deterministically during Phase 2 preprocessing.
+snapshot_label_date,data/scans/YYYY-MM-DD.json,date,Date label in the source snapshot path.,Derived deterministically during Phase 2 preprocessing.
+source_snapshot_id,data/scans/YYYY-MM-DD.json,string,Stable source snapshot label.,Derived deterministically during Phase 2 preprocessing.
+source_commit,git history,SHA,Commit that last added/modified this dated snapshot.,Derived deterministically during Phase 2 preprocessing.
+source_sha256,raw snapshot bytes,SHA-256,Checksum of the preserved JSON file.,Derived deterministically during Phase 2 preprocessing.
+grading_code_sha256,scanner/internal/grade/grade.go,SHA-256,Checksum of scoring code at the snapshot commit.,Derived deterministically during Phase 2 preprocessing.
+scan_code_sha256,scanner/internal/scan/scan.go,SHA-256,Checksum of scan orchestration code at the snapshot commit.,Derived deterministically during Phase 2 preprocessing.
+website_id,host,string,Unsalted SHA-256 pseudonym derived from source hostname; hostname itself is omitted.,Derived deterministically during Phase 2 preprocessing.
+http_cdn_status,http.cdn + reachable + probes.head.ok,string,"Preserved CDN classification distinguishing unknown_no_header_match, unknown_head_failed, and unreachable.",Derived deterministically during Phase 2 preprocessing.
+compat_fallback_used,probes.default.detail,boolean,Whether P1 fell back to classical compatibility handshake after rejecting default PQ ClientHello.,Derived deterministically during Phase 2 preprocessing.
+default_kex_status,tls.defaultGroup + tls.maxVersion + probes.default.detail,string,Separated default handshake key-exchange negotiation state.,Derived deterministically during Phase 2 preprocessing.
+supported_pq_status,tls.pqHybrid.*,string,Separated dedicated PQ probe capability independent of default negotiation.,Derived deterministically during Phase 2 preprocessing.
+cert_auth_status,cert.keyAlgorithm + cert.keySize + cert.signatureAlgorithm,string,Separated certificate cryptographic authentication posture (classical vs PQ).,Derived deterministically during Phase 2 preprocessing.
+cert_validity_status,cert.valid + cert.validationError,string,Separated certificate-chain operational validity state independent of key exchange.,Derived deterministically during Phase 2 preprocessing.
