@@ -7,6 +7,7 @@ This revision turns the manuscript into a reproducible secondary audit of the pi
 ## Changes made
 
 - Rewrote the abstract and paper in shorter academic English. Removed student and restaurant analogies, extended formula exposition, and repeated claims.
+- Set the references in a full-width, ragged-right LaTeX bibliography so entry labels and URL breaks align consistently.
 - Replaced Sobol variance decomposition and random parameter draws with 13 explicit deterministic scenarios: one upstream baseline, three literature-informed choices, and nine hypothetical stress tests. Both scenario analyses now use the same definitions and count.
 - Marked the long-retention sector values as analyst-selected examples. Literature motivates considering long-lived data but does not prescribe these sector values.
 - Added a single results table for all ten sectors showing the latest observed adoption rate and worst-case/best-case bounds.
