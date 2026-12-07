@@ -1,7 +1,6 @@
 \documentclass[twocolumn,10pt]{article}
 
 \usepackage[margin=0.68in]{geometry}
-\usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{xcolor}
@@ -27,305 +26,147 @@
   citecolor=blue!60!black,
   urlcolor=blue!60!black
 }
-
 \captionsetup{font=small,labelfont=bf}
 
-\title{\textbf{Uncertainty in Post-Quantum Readiness Assessment:\\A Longitudinal Audit of India's Public TLS Infrastructure}}
-\author{
-  Abhijeet Nayak\thanks{Analysis code, pinned checksums, and verification tests: \url{https://github.com/abhi06032005/pqc}.}
-}
+\title{\textbf{Uncertainty in Public Post-Quantum TLS Readiness Measures:\\A Reproducible Secondary Audit of an Indian Website Dataset}}
+\author{Abhijeet Nayak\thanks{Code, checksums, and reproduction instructions: \url{https://github.com/abhi06032005/pqc}.}}
 \date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Public security dashboards track how ready websites are for post-quantum cryptography (PQC)---new encryption standards designed to resist future quantum computers. These dashboards often turn network scan results into simple letter grades and Harvest Now, Decrypt Later (HNDL) risk scores. HNDL reflects the threat that encrypted traffic recorded today could be decrypted years later. Using 3,918 public TLS scan records across 570 websites over 39 days from the Q-Day India project, we audit how reliable those grades and scores remain under missing scans, formula assumptions, and shared hosting providers. First, independent verification finds zero scoring bugs against the project's rules, yet shows that unreachable websites are not missing at random (7.94\% overall; 30.53\% in government sites). Accounting for missing sites creates overlapping adoption intervals in 9 of 45 sector pairs, while accidentally averaging placeholder zeros in raw JSON lowers mean government HNDL risk by 16.65 points. Second, testing consistent changes to formula weights shifts middle-tier sector rankings in 24.44\% of sector pairs and produces overlapping risk ranges in 57.78\% of pairs, though top (\texttt{government}) and bottom (\texttt{ecommerce}, \texttt{media}) priorities remain unchanged. Third, shared Content Delivery Networks supply 71.74\% of post-quantum adoption, shrinking our effective independent sample from 446 websites to about 22.5. Reporting key exchange, authentication, scan completeness, temporal consistency, and score intervals separately improves transparency without claiming predictive accuracy.
+Public measurements of post-quantum cryptography (PQC) readiness help operators plan migration before quantum computers threaten data protected with today's public-key systems. Yet endpoint scans can fail selectively, many sites share infrastructure, and composite scores depend on assumptions. This paper is an independent, reproducible secondary audit of the pinned Q-Day India dataset: 3,918 TLS scan records from 570 websites over eight snapshots spanning 39 days. We examine scan failures, changes in default hybrid key exchange, provider concentration, and alternative scoring assumptions. Between the second and third snapshots, 35 of 225 previously classical endpoints became unreachable (15.6\%), compared with 3 of 251 PQ-default endpoints (1.2\%; Fisher's exact $p=1.75\times10^{-9}$). This is an association, not evidence of cause. On the final date, 276 of 446 reachable endpoints used default hybrid key exchange, while 43 of 489 sites were unobserved. A worst-case/best-case calculation therefore places cohort adoption between 56.4\% and 65.2\%. Eleven of 28 sites that switched to PQ default shared a proxy banner, consistent with a common infrastructure rollout. Sector ordering changed little in literature-informed scenarios but moved more in deliberate stress tests. These results describe a curated website sample, not organizations' full security posture. They show why readiness reports should disclose missing scans, provider concentration, and score assumptions.
 \end{abstract}
 
 \section{Introduction}
-When you visit an HTTPS website, your browser and the server use Transport Layer Security (TLS) to verify identity and encrypt data. Over the next decade, large fault-tolerant quantum computers---called cryptanalytically relevant quantum computers (CRQCs)---may become strong enough to break the public-key math used in today's TLS connections~\cite{mosca2018cybersecurity}. To prepare, the U.S.\ National Institute of Standards and Technology (NIST) standardized new quantum-resistant algorithms: ML-KEM for key establishment (FIPS~203)~\cite{nist_fips203} and ML-DSA and SLH-DSA for digital signatures (FIPS~204, 205)~\cite{nist_fips204,nist_fips205}. Internet standards also define ``hybrid'' key exchanges, such as \texttt{X25519MLKEM768}~\cite{rfc10024}, which combine classical and post-quantum protection during a TLS~1.3 connection.
+Post-quantum cryptography (PQC) uses algorithms intended to protect public-key operations against future quantum computers. Migration matters for confidentiality because an attacker may record encrypted traffic now and attempt to decrypt it later, a threat often called Harvest Now, Decrypt Later (HNDL)~\cite{mosca2018cybersecurity,nist_ir8547}. NIST has standardized ML-KEM for key establishment and ML-DSA and SLH-DSA for digital signatures~\cite{nist_fips203,nist_fips204,nist_fips205}. TLS 1.3 hybrid groups combine a classical key exchange with ML-KEM~\cite{rfc10024}.
 
-Because sensitive data must stay secret for years, migration planning focuses heavily on the Harvest Now, Decrypt Later (HNDL) threat~\cite{mosca2018cybersecurity,nist_ir8547}. An attacker can silently record encrypted traffic today, store it on disk, and wait to decrypt it after quantum computers arrive. To track progress, public dashboards scan lists of websites and condense results into a single letter grade (such as \texttt{A+} or \texttt{F}) and a numerical HNDL risk score.
+Public TLS measurements are useful, but they do not describe every system operated by an organization. A scan observes a public endpoint, which may terminate at a content delivery network (CDN) or other shared proxy. A failed scan leaves the endpoint's cryptographic state unknown. A composite readiness score also depends on choices such as sector weights and assumed data-retention lifetimes. These limitations matter when researchers compare sectors or estimate adoption.
 
-Turning complex network tests into a single number is convenient, but research on composite indicators~\cite{saisana2005uncertainty,oecd2008handbook} and vulnerability scoring systems like CVSS~\cite{spring2021cvss} warns of a common danger: single scores often hide missing data, arbitrary formula weights, and hidden dependencies. In this paper, we audit a pinned public snapshot of the Q-Day India TLS measurement archive~\cite{qdayindia2026repo} (3,918 observations across 570 websites over 39~days). We do not run new live scans or propose a speculative risk-prediction model. Instead, we check how sensitive the reported adoption rates, HNDL scores, and sector priorities are to three everyday measurement realities: (1) websites that fail to answer scans, (2) subjective choices inside the HNDL risk formula, and (3) shared cloud providers hosting many sites at once.
+We conduct an independent secondary audit of the public Q-Day India dataset~\cite{qdayindia2026repo}. We do not run new scans or propose a new risk score. We ask whether scan failures differ by previously observed key exchange, whether deployment changes cluster around shared infrastructure, and whether sector conclusions persist under a small set of explicit scoring scenarios. The analysis preserves the original records, checks the upstream scoring implementation, and reports the limits of what external endpoint data can establish.
 
-\section{Background: Cryptography and Threat Timeline}
-A TLS~1.3 handshake performs two distinct cryptographic tasks, and they face quantum risk on very different timelines:
+\section{Background and Related Work}
+TLS key exchange and certificate authentication address different security goals. Hybrid key exchange can protect the confidentiality of a recorded session against a future quantum attacker. Certificate signatures authenticate the server and concern future impersonation; classical certificates are not broken by current computers. A TLS scan of key exchange therefore cannot establish that a website has completed its broader PQC migration.
 
-\begin{itemize}
-  \item \textbf{Key Exchange (Present Confidentiality Risk / HNDL):} During setup, client and server agree on a temporary shared secret key. Classical key exchange (such as ECDHE) protects data against normal computers today, but any traffic intercepted and stored now could be decrypted once a CRQC exists~\cite{mosca2018cybersecurity}. Deploying a hybrid post-quantum key exchange (\texttt{X25519MLKEM768}, \texttt{SecP256r1MLKEM768}, or \texttt{SecP384r1MLKEM1024})~\cite{rfc10024} defends passive recordings immediately---provided the server uses it on a normal default connection (\texttt{P1}), rather than only when a scanner sends special test requests (\texttt{P2}/\texttt{P3}).
-  \item \textbf{Certificate Authentication (Future Integrity Risk):} To prove its identity, a web server sends a digital certificate signed using RSA or ECDSA. Across all 3,607 successful scans in our dataset, \textbf{0\%} use post-quantum certificate signatures. Crucially, classical certificates (such as $\ge 2048$-bit RSA or P-256 ECDSA) are \emph{not} broken today, and recording a classical certificate does not let an attacker decrypt old traffic~\cite{sikeridis2020ndss,loizou2026uk}. Certificate signatures become vulnerable to forgery only in the future, when an attacker has an active CRQC running in real time.
-\end{itemize}
+Early experimental work measured the performance cost of post-quantum TLS authentication and key exchange~\cite{sikeridis2020ndss,sikeridis2020conext}. Scanner research such as DissecTLS distinguishes default negotiation from capabilities revealed by additional probes~\cite{sosnowski2023pam}. Delgado's evidence framework also separates session behavior, endpoint capability, certificate evidence, and missing observations~\cite{delgado2026observability}.
 
-Public port-443 TLS scans also see only the front door of a website. Many organizations place a Content Delivery Network (CDN) or reverse proxy---such as Cloudflare, Akamai, or CloudFront---in front of their servers. External probes measure that outer CDN edge, leaving backend origin links, email servers (\texttt{SMTP}), internal networks, and true data-storage lifetimes unobserved.
+Recent measurement work already documents substantial public deployment and the role of managed infrastructure. Wickramasinghe et al.\ measured one million domains across three rounds and 11 vantage points, finding that many observed deployments were associated with managed providers~\cite{wickramasinghe2026mind}. Dubey and Varshney reported a cross-sectional scan of 32,011 domains~\cite{dubey2026measurement}. Loizou and Ghadafi compared HTTPS and email services at 4,665 UK organizations and cautioned that public endpoint support is not a complete measure of organizational migration~\cite{loizou2026uk}. F5 Labs has published an industry report based on a global one-million-domain scan~\cite{f5labs2026pqc}; its results provide additional context but are not a peer-reviewed study. The Australian PQC Observatory publishes aggregate monthly web and email measurements~\cite{australian_observatory2026}.
 
-\section{Related Work}
-Early lab benchmarks studied how larger post-quantum keys and signatures affect TLS handshake latency and packet splitting~\cite{sikeridis2020ndss,sikeridis2020conext,sosnowski2023conext}. Later scanner designs such as DissecTLS~\cite{sosnowski2023pam} showed that a single TLS handshake does not tell the whole story: scanners need multiple probes to separate what a server picks by default from what algorithms it supports when asked explicitly.
+Jan Schaumann has also published recurring scans of popular-domain lists on a personal blog~\cite{schaumann2026sites}. These are useful practitioner observations, but they are not a peer-reviewed longitudinal study and are not directly comparable to our fixed target cohort. NIST's transition guidance and the measurement literature support disaggregating evidence and documenting assumptions; they do not prescribe the sector-specific lifetime values used by the upstream dashboard~\cite{nist_ir8547,saisana2005uncertainty,oecd2008handbook}.
 
-Four 2026 measurement studies provide broader Internet context. Dubey and Varshney~\cite{dubey2026measurement} scanned 32,011 domains and observed 49.3\% hybrid key-exchange support alongside lingering TLS~1.2 usage (15.70\%) and 0\% hybrid PQC certificates. Scanning one million domains from 11 global locations, Wickramasinghe et al.~\cite{wickramasinghe2026mind} showed rapid convergence toward \texttt{X25519MLKEM768}, driven largely by managed cloud edges while still coexisting with legacy TLS fallbacks. Loizou and Ghadafi~\cite{loizou2026uk} examined 4,665 UK organizations across web (\texttt{44.0\%} PQ support) and email (\texttt{6.4\%}), finding zero PQ certificates and showing statistically that hosting provider identity predicts deployment far better than industry sector. Delgado~\cite{delgado2026observability} proposed splitting TLS telemetry into separate surfaces for negotiation, capabilities, certificate chains, and missing-scan provenance.
+This audit adds a reproducible check of one operational public scoring pipeline. It examines its scan failures, deployment trajectories, infrastructure labels, and score sensitivity on the same pinned data. It does not claim novelty for PQC deployment measurement, CDN concentration, or the absence of PQC certificates.
 
-On risk assessment and statistics, Mosca's inequality ($X + Y > Z$)~\cite{mosca2018cybersecurity} states that migration is urgent whenever data confidentiality lifetime ($X$) plus migration time ($Y$) exceeds the years until quantum computers arrive ($Z$). Risk frameworks like CARAF~\cite{ma2021caraf} and multi-layer transition models~\cite{baseri2025evaluation} build on this idea, though CVSS critiques~\cite{spring2021cvss} warn against treating arbitrary additive weights as calibrated risks. Meanwhile, network measurement studies show that fixed timeouts~\cite{padmanabhan2015timeouts} and single scanner locations~\cite{wan2020origin,durumeric2013zmap} cause non-random scan failures. Statistical theory offers Manski's worst/best-case bounds~\cite{manski1990nonparametric} when missing data mechanisms cannot be verified~\cite{little2019statistical}, and Sobol variance decomposition~\cite{saltelli2008primer,saisana2005uncertainty} to test whether composite rankings hold up when weights change.
+\section{Dataset and Methods}
+\subsection{Source and verification}
+The dataset contains eight dated snapshots from October 21 to November 30, 2026: 3,918 scan records for 570 pseudonymous websites. The source is pinned to Q-Day India commit \texttt{5d6293e6c1ed91560cfeb0b385ef089a6c0ee633}. Snapshot files, commit identifiers, and SHA-256 checksums are recorded in \texttt{data/dataset\_pin.json} and \texttt{data/processed/source\_manifest.csv}. No live probing was performed.
 
-\paragraph{Our Scoped Contribution.} Prior 2026 papers already document CDN dominance, 0\% PQ certificates, and conceptual multi-surface schemas. We claim no novelty for those observations. Instead, our contribution is a complete, reproducible \textbf{uncertainty and sensitivity audit} of an operational HNDL scoring pipeline, showing how missing-scan bounds, consistent formula weights, and provider clustering together affect risk numbers, statistical significance, and sector rankings.
+We independently recomputed the source grade and HNDL score from the raw JSON and the upstream scoring rules. The recomputed values matched all 3,918 records. The scanner code changed between the first and second snapshot even though the recorded scanner version string did not change. The first snapshot also had a different target roster; the later seven snapshots followed the same 489-site panel. We therefore interpret changes over time as observations from a short measurement series, not a controlled experiment.
 
-\section{Dataset Provenance and Scoring Model}
-All results come from a pinned snapshot of the Q-Day India repository~\cite{qdayindia2026repo} at commit \texttt{5d6293e6c1ed}, spanning eight weekly snapshots between October~21 and November~30, 2026 (39~days total). Every JSON snapshot matched historical Git commits via cryptographic SHA-256 hashes and passed schema validation against \texttt{scan.schema.json}. Inspecting the project's Go scanner and web dashboard code revealed three important facts:
+\subsection{Measures}
+We count PQC adoption only when a successful scan observes a hybrid group in the default TLS handshake. Support found only through a special probe is recorded separately. The latest snapshot contains 446 reachable endpoints out of 489; 276 of those 446 used default hybrid key exchange.
 
-\begin{enumerate}
-  \item \textbf{Consistent scoring rules:} The grading source file (\texttt{grade.go}, hash \texttt{4a507d36...}) never changed across all eight snapshots. Recomputing both letter grades and HNDL risk scores directly from raw JSON files (\texttt{scripts/\allowbreak verify\_\allowbreak raw\_\allowbreak recomputation.py}) matches every single row (\textbf{0 mismatches} across 3,918 records).
-  \item \textbf{Silent scanner probe update:} Between Snapshot~1 (2026-10-21) and Snapshot~2 (2026-10-22), the network scanner code (\texttt{scan.go}) changed hash from \texttt{a49bd69f...} to \texttt{46a851bf...}, adding retry timeouts and a classical fallback check (\texttt{P1Compat}) when servers reject hybrid PQ \texttt{ClientHello} messages. However, \texttt{scannerVersion} stayed \texttt{"1.0.0"} in all files.
-  \item \textbf{Stable closed cohort:} The target list changed once between Snapshot~1 (\texttt{495} sites) and Snapshot~2 (\texttt{489} sites: 81 removed, 75 added, mainly in banking and government), and then stayed fixed across the same 489 websites for Snapshots~2 through~8 (3,423 paired records).
-\end{enumerate}
+For a sector with missing scans, the lower adoption bound counts every missing site as classical. The upper bound counts every missing site as PQ-enabled. For example, if 60 of 100 sites are observed and 30 of those 60 use PQC, the bounds are 30\% and 70\%. This calculation does not assume that missing endpoints resemble reachable ones~\cite{manski1990nonparametric}. We use a two-sided Fisher exact test for the association between previously observed key exchange and scan attrition in the second-to-third snapshot transition. This test supports an association; it cannot identify why scans failed or distinguish missing-at-random from missing-not-at-random mechanisms~\cite{little2019statistical}.
 
-We also checked the upstream Q-Day India web frontend (\texttt{IndexTable.tsx}, \texttt{SiteReport.tsx}, and \texttt{report.ts}). The website itself handles unreachable targets cleanly: it hides the risk meter when \texttt{grade} is null and excludes unreachable rows before computing averages. However, in the raw JSON data files, unreachable hosts (\texttt{reachable: false, grade: null}) still store an integer field \texttt{hndlRisk: 0} because the field cannot be null. The original project does not misuse this zero on its dashboard, but secondary researchers who average JSON or CSV exports without checking \texttt{reachable} can accidentally treat failed scans as zero risk.
+CDN and provider labels come from response-header heuristics in the source data. A label is not available for every endpoint. For the variance comparison, we group endpoints by observed provider labels, selected shared server banners, and singleton endpoints. The resulting design effect and cluster-robust standard error are heuristic diagnostics conditional on this grouping.
 
-\paragraph{How the Upstream HNDL Formula Works.} Reachable websites receive a grade from \texttt{A+} to \texttt{F}: \texttt{A+} requires default \texttt{X25519MLKEM768} negotiation, a valid certificate, and no legacy TLS~1.0/1.1 support; \texttt{A} allows legacy TLS~1.0/1.1; \texttt{B} means PQ works only under non-default probes; \texttt{C} is classical TLS~1.3; \texttt{D} is TLS~1.2; and \texttt{F} flags TLS~$<1.2$ or an invalid certificate. The composite HNDL score (0--100) is computed as:
-\begin{equation}
-  \begin{aligned}
-    \mathrm{HNDL}_i = \mathrm{round}\Bigl(100 \cdot e(g_i) \cdot \bigl[
-      &\alpha \min\!\bigl(1, X_i / X_{\mathrm{cap}}\bigr) \\
-      &+ (1-\alpha) w_{s(i)}
-    \bigr]\Bigr).
-  \end{aligned}
-  \label{eq:hndl}
-\end{equation}
-Here $e(g_i)$ is an exposure multiplier ($0$ for \texttt{A+}/\texttt{A}, $0.3$ for \texttt{B}, $1.0$ for \texttt{C}/\texttt{D}/\texttt{F}, and $0$ for unreachable), $\alpha = 0.6$ balances data lifetime against sector importance, $X_{\mathrm{cap}} = 25$~years caps the lifetime term, $X_i$ (\texttt{shelfLifeYears}) is the assumed data confidentiality lifetime, and $w_{s(i)} \in [0.2, 1.0]$ is a sector weight. Across all 3,918 rows, 100\% of \texttt{shelfLifeYears} entries are fixed lookup constants assigned by sector (1 to 25~years), not measured organizational retention schedules.
+\subsection{Scoring scenarios}
+The upstream HNDL formula combines an exposure grade, an assumed data-retention lifetime, a sector weight, and a weighting parameter. We compare 13 fixed scenarios using the latest 446 reachable endpoints: the upstream baseline, three literature-informed measurement choices, and nine hypothetical stress tests. The literature-informed scenarios separate certificate validity from passive confidentiality exposure, give no partial credit when PQ support is absent from the default handshake, and illustrate a longer-retention case. The long-retention case uses analyst-selected sector values; neither NIST nor Mosca prescribes those values. Stress tests include equal sector weights, extreme weighting choices, and a hypothetical classical-certificate penalty. The complete settings and results are in \texttt{results/sensitivity\_scenarios.csv}.
 
-\section{Four Research Questions}
-We evaluate four practical questions using fixed seed \texttt{20261206} and pinned Python~3.13.7 libraries (\texttt{requirements.txt}):
-\begin{itemize}
-  \item \textbf{RQ1 (Missing Scans):} How much do unreachable websites and placeholder zero values distort PQ adoption rates and sector risk scores?
-  \item \textbf{RQ2 (Formula Sensitivity):} Which assumptions in Equation~\eqref{eq:hndl} control HNDL risk scores most, and how much do sector rankings shift when those assumptions change?
-  \item \textbf{RQ3 (Time \& Shared Hosting):} How stable are websites from week to week once we account for shared CDN providers and proxy rollouts?
-  \item \textbf{RQ4 (Separated Reporting):} What changes when we report key exchange, certificates, scan completeness, temporal stability, and consistent scenario bounds separately?
-\end{itemize}
+These are discrete comparisons, not random draws from a probability distribution. They show what happens under the selected assumptions only. We compare sector rank ordering with the upstream baseline and report worst/best-case missing-scan bounds separately.
 
-\section{Empirical Study and Results}
+\section{Results}
+\subsection{Scan failures depend on previously observed posture}
+In the transition from October 22 to October 26, 35 of 225 reachable endpoints with a classical default key exchange became unreachable (15.6\%). Among 251 endpoints that previously used a PQ-default key exchange, 3 became unreachable (1.2\%). Fisher's exact test found an association between prior posture and attrition ($p=1.75\times10^{-9}$). The transition also coincided with changes in the execution environment and upstream scanner code. The data do not establish that prior key exchange caused the scan outcome.
 
-\subsection{Experiment A: How Missing Scans Skew Results}
-\paragraph{Why we ran it.} Across all 3,918 scan attempts, 311 (\texttt{7.94\%}) failed to finish (\texttt{TIMEOUT}: 234, \texttt{TLS\_FAIL}: 37, \texttt{DNS\_FAIL}: 21, \texttt{REFUSED}: 19). If failed scans mostly hit older servers in critical sectors, simply dropping them or treating \texttt{hndlRisk=0} as safe will paint an overly optimistic picture.
-
-\paragraph{How it works.} Suppose 30 out of 100 students skip a quiz. Averaging only the 70 scores we see is called a \emph{complete-case} average. It represents the whole class only if absences happened completely by chance---called \emph{Missing Completely At Random (MCAR)}. When we do not know why students skipped, we cannot tell from grades alone whether missingness reflects recorded traits like sector (\emph{Missing At Random, MAR}) or unrecorded weaknesses like broken TLS configurations (\emph{Missing Not At Random, MNAR})~\cite{little2019statistical}. To stay honest without guessing, Manski~\cite{manski1990nonparametric} showed how to compute a guaranteed range: the lowest possible class average sets every missing value to its worst case (0\% PQ adoption, or full exposure $e=1.0$), and the highest sets every missing value to its best case (100\% PQ, or zero risk $e=0$).
-
-Because 7 out of 20 cells in the 2026-11-30 sector-by-reachability table had expected counts below 5 (smallest expected count $1.32$), standard textbook chi-square approximations become unreliable. We instead used a 100,000-trial Monte Carlo exact permutation test to check whether failures differ across sectors. For the 489 websites tracked over seven stable scans (\texttt{S2--S8}), we tested weekly reachability shifts using Cochran's $Q$ (a repeated-measures test for binary outcomes), paired \texttt{S2}$\rightarrow$\texttt{S3} drops with McNemar's exact test, and prior-posture attrition with Fisher's exact test. Confidence intervals use Wilson intervals for complete-case proportions and 2,000 site-level bootstraps for complete-case means.
+The latest snapshot had 43 missing measurements among 489 sites. Its observed adoption rate is 276/446, or 61.9\%. If all 43 missing endpoints were classical, cohort adoption would be 56.4\%; if all were PQ-enabled, it would be 65.2\%. The bounds overlap across several sector comparisons, so rankings near one another should not be treated as precise. Government scan failures are especially consequential: 29 of 95 sites were unreachable, leaving observed PQ adoption at 45.5\% and a worst-case/best-case range of 31.6\% to 62.1\%.
 
 \begin{table*}[t]
   \centering
-  \caption{Snapshot 2026-11-30 ($n=489$ websites): scan failure rates, complete-case (CC) PQ adoption with 95\% Wilson confidence intervals, worst-to-best Manski intervals, and downward bias from averaging raw \texttt{hndlRisk=0} placeholders.}
+  \caption{Latest-snapshot default PQ key-exchange rates and worst-case/best-case bounds. Missing scans count as classical for the lower bound and PQ-enabled for the upper bound.}
   \label{tab:missingness}
-  \footnotesize
-  \setlength{\tabcolsep}{3.5pt}
-  \begin{tabular}{@{}lrrrrrrr@{}}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrr@{}}
     \toprule
-    Sector & Sites ($n$) & Unreachable (\%) & CC PQ (\%) & 95\% CI & Manski PQ Range (\%) & CC Mean HNDL & Naive Zero \\
+    Sector & Sites & Missing (\%) & Observed PQ (\%) & PQ bounds (\%) \\
     \midrule
-    \texttt{government}    & 95 & 30.53 & 45.45 & [34.02, 57.38] & [31.58, 62.11] & 54.55 & 37.89 \\
-    \texttt{healthcare}    & 38 &  5.26 & 61.11 & [44.86, 75.22] & [57.89, 63.16] & 38.89 & 36.84 \\
-    \texttt{banking}       & 64 &  4.69 & 57.38 & [44.89, 68.99] & [54.69, 59.38] & 26.56 & 25.31 \\
-    \texttt{education}     & 94 &  4.26 & 31.11 & [22.49, 41.29] & [29.79, 34.04] & 22.40 & 21.45 \\
-    \texttt{telecom}       & 15 & 26.67 & 63.64 & [35.38, 84.83] & [46.67, 73.33] & 13.09 &  9.60 \\
-    \texttt{payments}      & 30 &  0.00 & 73.33 & [55.55, 85.82] & [73.33, 73.33] & 13.07 & 13.07 \\
-    \texttt{insurance}     & 39 &  2.56 & 81.58 & [66.58, 90.78] & [79.49, 82.05] & 12.53 & 12.21 \\
-    \texttt{stock\_broking} & 36 &  0.00 & 80.56 & [64.97, 90.25] & [80.56, 80.56] & 10.89 & 10.89 \\
-    \texttt{ecommerce}     & 40 &  0.00 & 92.50 & [80.14, 97.42] & [92.50, 92.50] &  1.73 &  1.73 \\
-    \texttt{media}         & 38 &  0.00 & 92.11 & [79.20, 97.28] & [92.11, 92.11] &  0.79 &  0.79 \\
+    Government & 95 & 30.53 & 45.45 & 31.58--62.11 \\
+    Healthcare & 38 & 5.26 & 61.11 & 57.89--63.16 \\
+    Banking & 64 & 4.69 & 57.38 & 54.69--59.38 \\
+    Education & 94 & 4.26 & 31.11 & 29.79--34.04 \\
+    Telecom & 15 & 26.67 & 63.64 & 46.67--73.33 \\
+    Payments & 30 & 0.00 & 73.33 & 73.33--73.33 \\
+    Insurance & 39 & 2.56 & 81.58 & 79.49--82.05 \\
+    Stock broking & 36 & 0.00 & 80.56 & 80.56--80.56 \\
+    Ecommerce & 40 & 0.00 & 92.50 & 92.50--92.50 \\
+    Media & 38 & 0.00 & 92.11 & 92.11--92.11 \\
     \midrule
-    \textbf{All Sites}     & \textbf{489} & \textbf{8.79} & \textbf{61.88} & \textbf{[57.29, 66.27]} & \textbf{[56.44, 65.24]} & \textbf{22.73} & \textbf{20.73} \\
+    All sites & 489 & 8.79 & 61.88 & 56.44--65.24 \\
     \bottomrule
   \end{tabular}
 \end{table*}
 
+The raw JSON stores \texttt{hndlRisk=0} for unreachable records because that field is an integer. A downstream analysis that averages these values without filtering on reachability would lower the government mean from 54.55 to 37.89, a 16.65-point difference. This is a missing-data and schema-interpretation warning, not a flaw in the upstream dashboard: its frontend excludes ungraded records from its displayed summaries.
+
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.72\textwidth]{fig1_missingness_manski_bounds.png}
-  \caption{Experiment A: Complete-case PQ adoption (95\% Wilson confidence intervals) compared with Manski worst-to-best identification intervals across all eight weekly scans (Panel~A) and across sectors on 2026-11-30 (Panel~B).}
+  \includegraphics[width=0.86\textwidth]{fig1_missingness_manski_bounds.png}
+  \caption{Observed default PQ adoption and worst-case/best-case bounds over time and by sector. Missing records are unknown outcomes.}
   \label{fig:missingness}
 \end{figure*}
 
-\paragraph{What we found.} Missingness strongly violates MCAR across sectors (2026-11-30 Monte Carlo exact $p = 1.00 \times 10^{-5}$, $\chi^2 = 82.041$) and across time (Cochran's $Q = 105.225$, $\mathrm{df}=6$, $p = 2.03 \times 10^{-20}$). On 2026-11-30 (Table~\ref{tab:missingness}, Fig.~\ref{fig:missingness}), \texttt{government} (\texttt{30.53\%} unreachable) and \texttt{telecom} (\texttt{26.67\%} unreachable) suffer high failure rates while \texttt{payments}, \texttt{stock\_broking}, \texttt{ecommerce}, and \texttt{media} have zero failures. As a result, Manski PQ intervals overlap in 9 of 45 (\texttt{20.0\%}) sector pairs: \texttt{government}'s possible range ([31.58\%, 62.11\%]) overlaps \texttt{education}, \texttt{banking}, \texttt{healthcare}, and \texttt{telecom}. Moreover, mistakenly treating raw JSON \texttt{hndlRisk=0} as zero risk reduces mean \texttt{government} HNDL by 16.65~points (54.55 $\rightarrow$ 37.89) and doubles its apparent zero-risk rate from \texttt{31.58\%} to \texttt{62.11\%}.
+\subsection{Scoring choices change scores more than broad sector order}
+Across the 13 selected scenarios, mean HNDL score ranges from 17.09 to 30.83. The three literature-informed choices preserve broad sector ordering: their Kendall rank agreement with the upstream baseline is at least 0.956, and no sector moves more than one position. Under the nine deliberately hypothetical stress tests, some middle-ranked sectors move by as many as three positions. Government remains near the high-risk end, while ecommerce and media remain near the low-risk end in this scenario set.
 
-Between 2026-10-22 and 2026-10-26, unreachable hosts jumped from 13 to 48 (38 became unreachable vs.\ 3 recovered; exact McNemar $p = 1.05 \times 10^{-8}$). Notably, log timestamps and error text indicate the scanner moved from a local Windows environment (\texttt{+05:30}, \texttt{wsarecv}) to a Linux cloud runner (\texttt{Z}, \texttt{connection reset}) while \texttt{scan.go} stayed unchanged. Attrition fell sharply on classical servers: \texttt{15.56\%} (35/225) of previously classical websites dropped out compared with \texttt{1.20\%} (3/251) of previously PQ sites (Fisher's exact $\mathrm{OR}=0.0657$, $p = 1.75 \times 10^{-9}$). Although other network or firewall changes over those four days prevent claiming scanner location as the sole cause, that selective loss explains the +5.32~pp complete-case jump (\texttt{52.73\%} $\rightarrow$ \texttt{58.05\%}) even as Manski ranges still overlapped ([51.33\%, 53.99\%] vs.\ [52.35\%, 62.17\%]).
-
-\paragraph{Why it matters.} Complete-case confidence intervals only measure random sampling noise; they miss structural bias when high-risk sites fail to respond. Reporting Manski ranges alongside explicit ``unknown'' counts prevents analysts from confusing silent firewalls or offline servers with quantum safety.
-
-\subsection{Experiment B: How Formula Choices Drive Risk Scores}
-\paragraph{Why we ran it.} Equation~\eqref{eq:hndl} relies on unverified inputs such as hardcoded sector lifetimes ($X_i$) and weighting balance ($\alpha=0.6$). We tested how strongly HNDL scores and sector priorities shift when those assumptions vary.
-
-\paragraph{How it works.} Think of Equation~\eqref{eq:hndl} like a restaurant rating built from food quality, wait time, and an analyst-chosen ``importance weight'' ($\alpha$). We first tested 13 internally consistent scoring scenarios on the 446 reachable websites on 2026-11-30: the baseline, three literature-motivated alternatives (50-year long-term government/health confidentiality~\cite{nist_ir8547,mosca2018cybersecurity}, zero partial credit for non-default Grade-B support $e(\text{B})=1.0$~\cite{delgado2026observability}, and decoupling certificate validity errors from passive HNDL exposure), and nine clearly labeled \emph{hypothetical sensitivity tests} (such as equal sector weights, $\alpha \in \{0, 1\}$, and adding a hypothetical $0.25$ risk penalty because 0\% of certificates use PQ signatures~\cite{loizou2026uk}). We also checked 2026-10-26 where seven Grade-B sites existed.
-
-To measure whether site rankings stay in order, we used two rank-correlation measures ranging from $+1$ (identical order) to $-1$ (reversed order): Spearman's $\rho$ and Kendall's $\tau$-b. Because 274 of 446 websites (\texttt{61.4\%}) score exactly 0 (\texttt{A/A+}), all those tied zeroes create artificial stability. We therefore report rank correlations both on all 446 websites and on just the 172 exposed sites ($\mathrm{HNDL}>0$). Finally, to see which dial drives score variation most, we ran 2,000 random Monte Carlo combinations and a quasi-Monte Carlo Sobol variance decomposition ($n=4,096$ steps, checked for numerical stability from $n=512$ to $4,096$). Sobol indices report two intuitive numbers between 0 and 1: how much score variance a dial causes by itself ($S_i$), and how much it causes including interactions with other dials ($S_{Ti}$).
-
-\begin{table*}[t]
-  \centering
-  \caption{Deterministic HNDL scenario tests on 2026-11-30 ($n=446$ reachable sites; $172$ exposed sites with baseline $\mathrm{HNDL}>0$). Correlations measure rank agreement with baseline ($1.000$ = identical order).}
-  \label{tab:sensitivity}
-  \footnotesize
-  \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}llrrrrr@{}}
-    \toprule
-    Scenario Tested & Rationale & Mean HNDL & All Sites $\tau$-b & Exposed $\rho$ & Exposed $\tau$-b & Sector $\tau$-b \\
-    \midrule
-    Baseline upstream formula & Upstream spec. & 22.733 & 1.000 & 1.000 & 1.000 & 1.000 \\
-    50-year long confidentiality tail & Literature~\cite{nist_ir8547,mosca2018cybersecurity} & 21.478 & 1.000 & 1.000 & 1.000 & 0.956 \\
-    Zero credit for Grade B ($e(\text{B})=1.0$) & Literature~\cite{delgado2026observability} & 22.733 & 1.000 & 1.000 & 1.000 & 1.000 \\
-    Decoupled cert.\ validity error & Literature & 22.527 & 0.991 & 0.985 & 0.979 & 1.000 \\
-    Uniform 10-year shelf life & Hypothetical & 20.700 & 0.992 & 0.987 & 0.958 & 0.822 \\
-    Halved shelf-life horizons & Hypothetical & 17.090 & 1.000 & 1.000 & 1.000 & 1.000 \\
-    Equal sector weights ($w_s=0.5$) & Hypothetical & 19.002 & 0.996 & 0.993 & 0.980 & 0.911 \\
-    Lifetime weight only ($\alpha=1.0$) & Hypothetical & 18.816 & 0.996 & 0.993 & 0.980 & 0.778 \\
-    Sector importance only ($\alpha=0.0$) & Hypothetical & 28.610 & 0.992 & 0.987 & 0.958 & 0.911 \\
-    Legacy TLS penalty on Grade A ($0.15$) & Hypothetical & 22.901 & 0.962 & 1.000 & 1.000 & 1.000 \\
-    Classical cert.\ penalty ($0.25$) & Hypothetical & 30.834 & 0.782 & 1.000 & 1.000 & 0.733 \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
-
-\begin{table*}[t]
-  \centering
-  \caption{Converged quasi-Monte Carlo Sobol variance attribution ($n=4,096$) on 2026-11-30: fraction of output variance explained directly ($S_i$) and via interactions ($S_{Ti}$), with 95\% bootstrap CIs and convergence check vs.\ $n=2,048$.}
-  \label{tab:sobol}
-  \footnotesize
-  \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}llrrrr@{}}
-    \toprule
-    Score Output Analyzed & Formula Dial Varied & Direct Share $S_i$ & Total Share $S_{Ti}$ & $S_{Ti}$ 95\% CI & Drift vs.\ $n=2,048$ \\
-    \midrule
-    Mean HNDL (all 446 sites) & Balance parameter $\alpha$ & 0.4962 & 0.5733 & [0.5471, 0.6037] & 0.0001 \\
-    Mean HNDL (all 446 sites) & Classical cert.\ penalty & 0.2343 & 0.2526 & [0.2393, 0.2644] & 0.0001 \\
-    Mean HNDL (all 446 sites) & Shelf-life multiplier & 0.1138 & 0.1549 & [0.1452, 0.1648] & 0.0006 \\
-    Mean HNDL (all 446 sites) & Sector-weight spread & 0.0738 & 0.1011 & [0.0953, 0.1071] & 0.0001 \\
-    Mean HNDL (all 446 sites) & Grade-A legacy / Grade-B dials & $\le 0.0001$ & $\le 0.0001$ & --- & 0.0000 \\
-    \midrule
-    \texttt{gov}--\texttt{banking} mean gap & Balance parameter $\alpha$ & 0.4561 & 0.6009 & [0.5684, 0.6341] & 0.0003 \\
-    \texttt{gov}--\texttt{banking} mean gap & Shelf-life multiplier & 0.3629 & 0.4871 & [0.4606, 0.5123] & 0.0019 \\
-    \texttt{gov}--\texttt{banking} mean gap & Sector-weight spread & 0.0273 & 0.0368 & [0.0346, 0.0394] & 0.0002 \\
-    \texttt{gov}--\texttt{banking} mean gap & Classical cert.\ penalty & 0.0065 & 0.0226 & [0.0208, 0.0241] & 0.0000 \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
+The results depend on which assumptions and parameter values are included. In particular, the longer-retention scenario uses illustrative sector values, and the 0.25 certificate penalty is a stress test rather than a calibrated risk estimate. There were no Grade-B endpoints in the latest snapshot, so changing the credit assigned to non-default PQ support did not affect its latest scores. In the October 26 snapshot, seven Grade-B endpoints had a mean score of 16.71 under the source rule and 55.43 when no partial credit was given. This comparison shows why the client profile and the precise definition of \emph{support} should be reported.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.72\textwidth]{fig2_hndl_sensitivity_and_sobol.png}
-  \caption{Experiment B: How sector rankings move across 2,000 random formula weights (Panel~A), and converged Sobol variance shares showing which formula parameters dominate mean HNDL uncertainty on 2026-11-30 (Panel~B).}
-  \label{fig:sobol}
+  \includegraphics[width=0.92\textwidth]{fig2_measurement_scenarios.png}
+  \caption{Mean HNDL score and sector-rank agreement under the 13 stated scenarios. The scenario set is not a probability distribution; the long-retention values are illustrative.}
+  \label{fig:scenarios}
 \end{figure*}
 
-\paragraph{What we found.} Mean HNDL risk spans a 1.80$\times$ range across deterministic scenarios (Table~\ref{tab:sensitivity}), from 17.09 when halving assumed lifetimes to 30.83 when assigning a hypothetical $0.25$ classical-certificate weight. Across 2,000 Monte Carlo draws, removing the 274 tied zeroes reduces site rank correlation to median Spearman~$\rho=0.9288$ (p05--p95 [0.8637, 0.9501]) and Kendall~$\tau$-b $= 0.8068$ ([0.7164, 0.8494]), while sector Kendall~$\tau$-b averages $0.8222$ ([0.6444, 0.9556]). Adding $e_{\mathrm{cert}}=0.25$ breaks the zero tie across \texttt{A/A+} sites and drops all-site $\tau$-b to 0.7817 (shifting 5 sectors up to 3 ranks). As a negative finding, varying Grade-B credit has zero impact on 2026-11-30 ($n_B=0$), whereas on 2026-10-26 ($n_B=7$) removing Grade-B partial credit jumps those seven sites' mean HNDL 3.32$\times$ from 16.71 to 55.43.
+\subsection{Provider concentration limits website-level interpretation}
+On November 30, 446 endpoints were reachable. Header heuristics assigned one of five provider labels to 207 endpoints: Cloudflare, Akamai, CloudFront, Fastly, or a residual \emph{other} label. The other 239 endpoints were unclassified because no header matched (223) or the header probe failed (16). Of 276 PQ-default endpoints, 198 had one of those provider labels; the remaining 78 were unclassified.
 
-Sobol estimates converge tightly (max drift between $n=2,048$ and $4,096$ is $0.0056$ for $S_i$ and $0.0019$ for $S_{Ti}$; Table~\ref{tab:sobol}, Fig.~\ref{fig:sobol}B). Over half the variance in mean HNDL comes from $\alpha$ ($S_{Ti}=0.5733$), followed by classical certificate inclusion ($S_{Ti}=0.2526$) and shelf-life scaling ($S_{Ti}=0.1549$). Across 2,000 draws (Fig.~\ref{fig:sobol}A), extreme priorities remain anchored (\texttt{government} stays \#1--2; \texttt{ecommerce} and \texttt{media} stay \#8--10), whereas five middle-tier sectors shift by 4--6 rank positions.
+This concentration means that website-level counts can overstate the number of independent infrastructure decisions. A shared edge configuration can serve many websites, and this dataset does not identify how many separate organizations own them. In the stable seven-snapshot panel, 28 sites moved from classical to PQ-default key exchange and remained there; 11 shared a \texttt{volt-adc} proxy banner. This pattern is consistent with a common infrastructure rollout, but it does not establish causation or prove that organizations independently changed their origins.
 
-\paragraph{Why it matters.} Composite HNDL scores reflect analyst choices ($\alpha$, certificate rules) more strongly than fine-grained TLS settings. Point rankings reliably separate top from bottom sectors, but middle-tier priorities depend heavily on unverified assumptions.
-
-\subsection{Experiment C: Weekly Stability and Shared Hosting}
-\paragraph{Why we ran it.} Standard statistics assume every website upgrades independently. Yet if a cloud CDN rolls out post-quantum TLS across all its customers on one Tuesday, dozens of seemingly independent sites switch simultaneously. We checked how weekly stability and CDN clustering alter statistical precision.
-
-\paragraph{How it works.} Picture surveying 446 students where 54 use the exact same shared school laptop. Counting them as 446 independent opinions overstates your certainty. In statistics, the \emph{Intraclass Correlation (ICC)} measures how strongly sites inside the same provider share identical PQC settings (0 = unrelated, 1 = identical). From ICC and cluster sizes, the \emph{Design Effect (DEFF)} calculates the variance inflation factor, and \emph{Effective Sample Size ($N_{\mathrm{eff}} = N / \mathrm{DEFF}$)} shows how many genuinely independent sites our clustered data equals.
-
-Earlier diagnostics showed that grouping all 223 unclassified endpoints (\texttt{no\_\allowbreak header\_\allowbreak match}) into one giant cluster ($k=7$) artificially inflates DEFF to 70.50. Instead, our primary cluster model groups the five detected CDNs (\texttt{cloudflare}, \texttt{akamai}, \texttt{cloudfront}, \texttt{fastly}, \texttt{other}) plus three shared edge banners (\texttt{volt-adc}, \texttt{Google Frontend}, \texttt{awselb/2.0}) and treats remaining origin sites as singletons ($k=225$), checking 5-CDNs-plus-singletons ($k=244$) as a robustness check. We compute cluster-robust CR1 standard errors, logistic regression McFadden pseudo-$R^2$ comparing CDN identity vs.\ sector, and 2,000 cluster bootstraps for \texttt{S2}$\rightarrow$\texttt{S8} net gains.
-
-\begin{table*}[t]
-  \centering
-  \caption{Panel A: Weekly transitions in the 489-website closed cohort (\texttt{S2--S8}). Panel B: Cluster-robust variance comparison on 2026-11-30 ($n=446$, complete-case PQ $= 61.883\%$, unclustered binomial SE $= 2.300$~pp).}
-  \label{tab:transitions}
-  \footnotesize
-  \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    \multicolumn{7}{@{}l}{\textbf{Panel A: Weekly Cohort Changes ($n=489$ websites each pair)}} \\
-    Transition Window & Reachable Both & Dropped Out & Reappeared & Gained PQ & Lost PQ & Changed Grade \\
-    \midrule
-    \texttt{2026-10-22 $\rightarrow$ 10-26} & 438 & 38 & 3 & 14 & 6 & 43 \\
-    \texttt{2026-10-26 $\rightarrow$ 11-02} & 440 &  1 & 6 & 11 & 0 & 18 \\
-    \texttt{2026-11-02 $\rightarrow$ 11-09} & 445 &  1 & 2 &  1 & 0 & 11 \\
-    \texttt{2026-11-09 $\rightarrow$ 11-16} & 443 &  4 & 0 &  3 & 2 &  7 \\
-    \texttt{2026-11-16 $\rightarrow$ 11-23} & 442 &  1 & 3 &  4 & 0 &  7 \\
-    \texttt{2026-11-23 $\rightarrow$ 11-30} & 443 &  2 & 3 &  1 & 0 &  2 \\
-    \midrule
-    \multicolumn{7}{@{}l}{\textbf{Panel B: Provider Clustering Impact on Uncertainty (2026-11-30, $n=446$)}} \\
-    Clustering Model & Clusters ($k$) & $\mathrm{ICC}(1)$ & $\mathrm{DEFF}$ & Effective $N_{\mathrm{eff}}$ & Robust SE & $t$-Adj.\ 95\% CI \\
-    \midrule
-    Primary (5 CDNs + 3 proxies + single.) & 225 & 0.8003 & 19.794 & 22.53 & 8.29 & [45.55\%, 78.22\%] \\
-    Alternative (5 CDNs + singletons) & 244 & 0.8421 & 20.400 & 21.87 & 8.24 & --- \\
-    Upper bound (merged \texttt{unknown} bin) & 7 & --- & 70.500 & 6.33 & --- & --- \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
+Under the primary grouping of provider labels, selected shared server banners, and singleton endpoints, the estimated design effect is 19.8 and the cluster-robust standard error is 8.29 percentage points, compared with a 2.30-point unclustered standard error. An alternative provider-plus-singleton grouping gives a similar design effect of 20.4. These values depend on heuristic labels and the treatment of unclassified endpoints. A few large provider groups dominate the estimate, so the cluster-robust interval is approximate. We do not convert it into a claim that the data represent a fixed number of independent websites.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.72\textwidth]{fig3_temporal_trajectories_and_clustering.png}
-  \caption{Experiment C: PQ adoption grouped by edge CDN and preserved \texttt{unknown} categories on 2026-11-30 (Panel~A), and weekly PQ trajectories for the 489-site closed cohort over \texttt{S2--S8} (Panel~B).}
+  \includegraphics[width=0.92\textwidth]{fig3_temporal_trajectories_and_clustering.png}
+  \caption{Default PQ observations by provider-label category and seven-snapshot trajectories in the stable panel. Unclassified endpoints are shown explicitly.}
   \label{fig:temporal}
 \end{figure*}
 
-\paragraph{What we found.} Across the seven stable scans (Table~\ref{tab:transitions}A), 431 (\texttt{88.14\%}) sites were always reachable, 31 (\texttt{6.34\%}) appeared only once (30 on 2026-10-22 alone), 19 (\texttt{3.89\%}) toggled intermittently, and 8 (\texttt{1.64\%}) never responded. Default PQ status remained flat for most sites (242 always PQ, 172 never PQ, 39 with $\le 1$ scan), while 28 adopted PQ permanently, 2 regressed, and 6 (\texttt{1.23\%}) oscillated synchronously $1\rightarrow 0\rightarrow 1$ behind the \texttt{other} CDN label on 2026-10-26. Furthermore, 33 of 69 grade changes happened \emph{without} any change in default key exchange (17 certificate expiry/validity changes, 10 probe-support flips, 1 legacy TLS change, 5 combined).
-
-Fig.~\ref{fig:temporal} reveals sharp infrastructure concentration: \texttt{cloudflare} (54/54), \texttt{fastly} (6/6), \texttt{akamai} (51/52), \texttt{cloudfront} (58/60), and \texttt{other} (29/35) deliver 198 of all 276 (\texttt{71.74\%}) default-PQ websites, while unclassified servers sit far lower (\texttt{no\_header\_match}: 69/223, \texttt{30.94\%}; \texttt{head\_failed}: 9/16, \texttt{56.25\%}). Under primary clustering ($k=225$, Table~\ref{tab:transitions}B), $\mathrm{ICC}=0.8003$ produces $\mathrm{DEFF}=19.794$ and $N_{\mathrm{eff}}=22.53$, widening the standard error of overall adoption from $\pm 2.30$~pp to $\pm 8.29$~pp (95\% CI [45.55\%, 78.22\%]); the 244-cluster model gives nearly identical precision ($\pm 8.24$~pp). Logistic McFadden pseudo-$R^2$ is $0.3973$ using edge CDN alone versus $0.1614$ using sector alone ($0.4391$ combined). Crucially, 11 of the 28 (\texttt{39.29\%}) sites that gained PQ shared one \texttt{volt-adc} edge banner (10 flipping together on 2026-10-26, 1 on 2026-11-02). Excluding \texttt{volt-adc} attenuates paired binomial $p$ from $8.68 \times 10^{-7}$ to $7.29 \times 10^{-4}$ (17 up vs.\ 2 down), and $k=225$ cluster bootstrapping widens the 95\% CI on the +5.88~pp net gain from [3.62, 8.37] to [1.93, 12.22]~pp.
-
-\paragraph{Why it matters.} Treating 446 CDN-hosted endpoints as independent exaggerates confidence by more than 3.5$\times$, and short-term adoption jumps can trace back to a single vendor deployment rather than dozens of independent security teams upgrading origins.
-
-\subsection{Experiment D: Separating Five Reporting Dimensions}
-\paragraph{Why we ran it.} Combining key exchange, certificate validity, missing scans, weekly stability, and score weights into one number blurs separate problems. We tested what happens when those five dimensions are reported separately alongside internally consistent HNDL intervals.
-
-\paragraph{How it works.} Across the 489 websites on 2026-11-30, we report: (1) default key exchange (clean PQ vs.\ PQ with legacy TLS vs.\ classical vs.\ unreachable), (2) PQC certificate authentication and validity, (3) scan completeness, (4) 7-week stability, and (5) HNDL risk bounds. Instead of mixing incompatible site-level extremes (like combining $\alpha=1$ for one website with $\alpha=0$ for another), we evaluate all ten sectors under the \emph{exact same} global parameter choice $\theta^{(m)}$ across 10 consistent scenarios and 2,000 Monte Carlo draws, combining parameter uncertainty with Manski missingness bounds.
-
-\begin{table*}[t]
-  \centering
-  \caption{Separated five-dimension readiness summary on 2026-11-30 ($n=489$ websites): clean default PQ without legacy TLS (Dim~1), PQ certificates (\texttt{0.0\%} across all sectors, Dim~2), full TLS scan completeness (Dim~3), always reachable 7/7 weeks (Dim~4), baseline complete-case HNDL, and joint coherent parameter + Manski HNDL envelopes (Dim~5).}
-  \label{tab:framework}
-  \footnotesize
-  \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    Sector & Dim~1 Clean & Dim~2 PQ & Dim~3 Scan & Dim~4 All 7 & Baseline CC & Joint Coherent \\
-           & PQ (\% Tot) & Auth (\%) & Complete (\%) & Weeks (\%) & Mean HNDL & HNDL Range \\
-    \midrule
-    \texttt{government}    & 31.58 & 0.0 & 69.47  & 62.11 & 54.55 & [24.25, 76.32] \\
-    \texttt{healthcare}    & 55.26 & 0.0 & 94.74  & 89.47 & 38.89 & [23.58, 56.58] \\
-    \texttt{banking}       & 53.12 & 0.0 & 95.31  & 76.56 & 26.56 & [16.88, 42.19] \\
-    \texttt{education}     & 26.60 & 0.0 & 95.74  & 80.85 & 22.40 & [13.40, 35.64] \\
-    \texttt{telecom}       & 40.00 & 0.0 & 73.33  & 66.67 & 13.09 & [ 5.33, 32.00] \\
-    \texttt{payments}      & 70.00 & 0.0 & 100.00 & 96.67 & 13.07 & [ 7.47, 21.87] \\
-    \texttt{insurance}     & 79.49 & 0.0 & 97.44  & 76.92 & 12.53 & [ 8.97, 27.46] \\
-    \texttt{stock\_broking} & 80.56 & 0.0 & 100.00 & 94.44 & 10.89 & [ 7.78, 22.17] \\
-    \texttt{ecommerce}     & 87.50 & 0.0 & 100.00 & 92.50 &  1.73 & [ 0.90,  7.28] \\
-    \texttt{media}         & 68.42 & 0.0 & 100.00 & 97.37 &  0.79 & [ 0.32,  3.55] \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
+\subsection{Separate measurements expose different security conditions}
+Across all snapshots, the dataset contains 3,607 reachable scans and no observed PQ certificate signatures. In the latest snapshot, two endpoints negotiated default PQ key exchange but received grade F because their certificate chains were invalid. A single letter grade can therefore combine a confidentiality property with an authentication or validity failure. Reporting default key exchange, certificate validity, scan completeness, and temporal consistency separately makes the observed condition clearer. It does not establish that one reporting framework predicts breaches better.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.72\textwidth]{fig4_framework_uncertainty_comparison.png}
-  \caption{Experiment D: Upstream complete-case and naive \texttt{hndlRisk=0} HNDL means vs.\ coherent global parameter + Manski missingness envelopes (Panel~A), and decoupled technical dimensions by sector on 2026-11-30 (Panel~B).}
+  \includegraphics[width=0.92\textwidth]{fig4_framework_uncertainty_comparison.png}
+  \caption{Sector HNDL ranges under the 13 shared scoring scenarios and missing-scan bounds, alongside separate technical reporting dimensions.}
   \label{fig:framework}
 \end{figure*}
 
-\paragraph{What we found.} Separating the dimensions (Table~\ref{tab:framework}, Fig.~\ref{fig:framework}) exposes hidden facts behind letter grades: 258 sites (\texttt{52.76\%}) support clean default PQ and 18 (\texttt{3.68\%}) permit legacy TLS, yet two sites already using default PQ received \texttt{grade = F} simply due to invalid certificates, and 274/274 (\texttt{100\%}) \texttt{A/A+} endpoints still rely on classical signatures (with 197 behind detected CDNs). Across all 45 sector pairs evaluated under identical global assumptions, \textbf{23/45 (51.11\%)} pairs have overlapping complete-case HNDL parameter ranges, \textbf{11/45 (24.44\%)} swap rank positions inside deterministic scenarios (13/45 swapping in $\ge 5\%$ of Monte Carlo draws), and \textbf{26/45 (57.78\%)} overlap once parameter intervals combine with Manski missingness bounds.
+\section{Discussion and Limitations}
+The strongest result is differential scan attrition by previously observed key-exchange posture in one transition. That result warns against treating failed scans as safe or assuming that complete cases represent the full target list. It cannot determine whether the failures resulted from endpoint configuration, timeouts, network policy, or other causes. Observed data also cannot distinguish missing-at-random from missing-not-at-random; the worst-case/best-case bounds avoid making that distinction.
 
-\paragraph{Why it matters.} Engineers need to know \emph{what} failed: fixing an expired certificate on a PQ-capable site differs entirely from enabling hybrid key exchange on a legacy origin. Presenting consistent score intervals alongside separated technical counts prevents false precision without claiming better breach prediction than the original score.
+Provider clustering matters for interpretation. A scan of many domains may measure a small number of shared TLS front ends. Our provider labels are heuristic, and the underlying data do not identify organization ownership. The evidence supports describing a provider-associated pattern, not attributing a deployment decision to a named organization.
 
-\section{Discussion}
-Our audit highlights three practical takeaways for PQC readiness tracking:
-\begin{enumerate}
-  \item \textbf{Handle missing websites explicitly:} High missingness in \texttt{government} (\texttt{30.53\%}) and \texttt{telecom} (\texttt{26.67\%}) makes narrow complete-case intervals misleading. Reporting complete-case averages alongside worst/best-case Manski bounds communicates honest uncertainty and prevents analysts from misreading raw \texttt{hndlRisk=0} placeholders.
-  \item \textbf{Separate facts from policy assumptions:} Technical facts (key exchange, certificates, completeness) are observable directly; composite HNDL scores depend heavily on $\alpha$ and lifetime assumptions~\cite{delgado2026observability,oecd2008handbook}. Decoupling them helps operators act without confusion. We emphasize that our five-dimension view improves \emph{reporting transparency}, not \emph{predictive accuracy} for security breaches, because real breach and data-retention outcomes are not observed.
-  \item \textbf{Model shared cloud infrastructure:} Edge clustering ($\mathrm{DEFF}=19.79$) and synchronized proxy updates (\texttt{volt-adc}) confirm recent findings~\cite{loizou2026uk,wickramasinghe2026mind} that short-term TLS gains mainly reflect CDN rollouts rather than independent origin upgrades.
-\end{enumerate}
+This is a short, curated, non-probability sample of Indian public websites, with 15 to 95 sites per sector. It does not estimate national adoption or an organization's full PQC readiness. The scan sees a public HTTPS endpoint, not necessarily its origin, internal connections, email, applications, or data-retention practices. The scanner implementation changed during the study, and its version string did not reflect that change. The 39-day period is too short to estimate a durable migration rate.
 
-\section{Ethics, Privacy, and Governance}
-We performed only passive secondary analysis of publicly released TLS archives~\cite{qdayindia2026repo} and conducted zero live probing. Auditing raw-to-CSV export scripts revealed accidental retention of 23 raw hostname strings and 257 IPv4 / 16 IPv6 addresses inside \texttt{error\_detail}, 11 SAN hostnames in \texttt{cert\_validation\_error}, and 88 organization-identifying \texttt{http\_server} banners across 13 sites. Deterministic sanitization (\texttt{scripts/\allowbreak preprocess.py}) reduces all direct leaks to 0. However, because \texttt{website\_id} uses unsalted SHA-256 over a public target list and 449/489 (\texttt{91.82\%}) latest-snapshot records have unique attribute combinations, we report strictly aggregate sector and cluster results and publish no institution-specific weakness rankings. For archival companion releases, repositories should distribute only \texttt{data/dataset\_pin.json}, verification scripts, and aggregate tables rather than raw site-level JSON files.
+The scenario results are conditional on 13 choices. The literature motivates the questions but does not supply validated sector-specific confidentiality lifetimes or a calibrated certificate penalty. The scenario envelope is therefore not a confidence interval and does not estimate true security risk. No breach outcomes or organization-verified retention data are available for validation.
 
-\section{Limitations}
-First, the 489 websites form a curated, unbalanced convenience sample (15--95 per sector), not a random national survey of India. Second, the 39-day window overlaps an unversioned \texttt{scan.go} change (\texttt{S1}$\rightarrow$\texttt{S2}) and an execution-environment shift (\texttt{S2}$\rightarrow$\texttt{S3}) whose causal effect cannot be separated from concurrent network changes. Third, external port-443 scans observe only public edges (\texttt{71.90\%} of \texttt{A/A+} sites behind detected CDNs), leaving CDN-to-origin traffic, \texttt{SMTP}, and internal networks unseen. Fourth, 100\% of \texttt{shelfLifeYears} inputs are sector lookup constants, limiting sensitivity analysis to internal consistency checks. Fifth, unequal CDN cluster sizes make cluster-robust CIs approximate. Finally, classical RSA ($\ge 2048$-bit) and ECDSA remain secure against present computers; HNDL models future quantum threats rather than current breaks.
+\section{Ethics, Reproducibility, and AI Assistance}
+We analyzed public historical measurements and performed no live probing. The processed table removes hostnames, IP addresses, and organization-specific server banners. Website identifiers remain deterministic hashes of a public roster, so they are pseudonyms rather than anonymous identifiers. The paper reports aggregate results only. Raw snapshots are preserved to reproduce the pinned checksums; any public companion release should avoid redistributing site-level records and should instead provide the pin, verification code, and aggregate results.
 
-\section{Conclusion}
-Auditing 3,918 longitudinal TLS records from Q-Day India confirms clean upstream scoring math while revealing substantial measurement and modeling uncertainty. High sector missingness (\texttt{30.53\%} in \texttt{government}), formula balance assumptions ($\alpha$, $S_{Ti}=0.573$), and CDN clustering ($\mathrm{DEFF}=19.79$) widen confidence limits over 3.5$\times$, produce \texttt{57.78\%} overlapping sector intervals, and flip mid-tier priorities in \texttt{24.44\%} of pairs---while leaving top (\texttt{government}) and bottom (\texttt{ecommerce}, \texttt{media}) rankings stable. Separating cryptographic layers, completeness, temporal behavior, and consistent scenario bounds provides clear, reproducible evidence for tracking post-quantum migration.
+The reproduction instructions in \texttt{README.md} start from the pinned dataset and regenerate validation reports, analysis tables, figures, and tests. The upstream grade and HNDL values match independent recomputation for all 3,918 records. Randomized bootstrap steps use the fixed seed \texttt{20261206}; the deterministic scenario comparison itself uses no random sampling. Python dependencies are pinned in \texttt{requirements.txt}. Snapshot hashes and sanitization checks are summarized in Appendix~\ref{app:checksums}.
 
-\section*{Reproducibility and AI Assistance Disclosure}
-All analyses pin to Q-Day India commit \texttt{5d6293e6c1ed} in \texttt{data/dataset\_pin.json}, use fixed seed \texttt{20261206}, run under pinned Python~3.13.7 libraries (\texttt{requirements.txt}), and pass all 10 automated raw-JSON recomputation and invariant tests (\texttt{pytest -v}). Companion artifacts live at \url{https://github.com/abhi06032005/pqc}. Consistent with preprint transparency practices, AI coding and writing assistants were used during analysis refactoring, LaTeX formatting, and prose simplification; every numerical statistic, hypothesis test, software invariant, and bibliographic reference was independently verified through deterministic Python recomputation and primary online record queries by the author.
+Generative AI assistance was used in code editing, analysis refactoring, literature organization, and prose revision. The analysis is reproducible from the pinned inputs and scripts. The author remains responsible for reviewing the final manuscript and all claims before submission.
 
 \FloatBarrier
 \bibliographystyle{plainnat}
@@ -335,45 +176,44 @@ All analyses pin to Q-Day India commit \texttt{5d6293e6c1ed} in \texttt{data/dat
 \onecolumn
 \appendix
 \section{Pinned Checksums and Sanitization Audit}
-Table~\ref{tab:pin} lists exact SHA-256 verification digests across all eight snapshots and upstream Go scanner files (\texttt{grade.go} invariant at \texttt{4a507d36...}; \texttt{scan.schema.json} at \texttt{2b9099cb...}). Table~\ref{tab:sanitization} summarizes PII leak removal in \texttt{results/\allowbreak pseudonymization\_\allowbreak audit.json}.
+\label{app:checksums}
+Table~\ref{tab:pin} lists SHA-256 prefixes for the eight dated snapshots. Full hashes, source commits, and the schema hash are in \texttt{data/dataset\_pin.json}. Table~\ref{tab:sanitization} reports the sanitization audit for the processed table.
 
 \begin{table}[htbp]
   \centering
-  \caption{Pinned Q-Day India snapshot provenance matching \texttt{data/dataset\_pin.json} and upstream Git commits.}
+  \caption{Pinned Q-Day India snapshot provenance.}
   \label{tab:pin}
   \footnotesize
-  \begin{tabular}{@{}llrrl@{}}
+  \begin{tabular}{@{}llrl@{}}
     \toprule
-    Snapshot Date & Upstream Commit & Records ($n$) & Scanner \texttt{scan.go} Prefix & Raw JSON SHA-256 Prefix \\
+    Date & Commit prefix & Records & Raw SHA-256 prefix \\
     \midrule
-    2026-10-21 & \texttt{a4d4144f932c} & 495 & \texttt{a49bd69f29fb} & \texttt{d6aa0fb334ac9608...} \\
-    2026-10-22 & \texttt{8831eb5a1e56} & 489 & \texttt{46a851bfec7b} & \texttt{9429ab54d36f425f...} \\
-    2026-10-26 & \texttt{0eb33a71c7b4} & 489 & \texttt{46a851bfec7b} & \texttt{441e8dcf566b8b58...} \\
-    2026-11-02 & \texttt{3ab36ac062fa} & 489 & \texttt{46a851bfec7b} & \texttt{8d37b5582ebe7387...} \\
-    2026-11-09 & \texttt{3d9144eb07cb} & 489 & \texttt{46a851bfec7b} & \texttt{9ceb316c376d4f8d...} \\
-    2026-11-16 & \texttt{b8dbfd17fb2c} & 489 & \texttt{46a851bfec7b} & \texttt{2bdc669e556cd094...} \\
-    2026-11-23 & \texttt{9ada360b3a29} & 489 & \texttt{46a851bfec7b} & \texttt{0594f4546a99e5c0...} \\
-    2026-11-30 & \texttt{5d6293e6c1ed} & 489 & \texttt{46a851bfec7b} & \texttt{c03539e21ecfe844...} \\
+    2026-10-21 & \texttt{a4d4144f932c} & 495 & \texttt{d6aa0fb334ac9608} \\
+    2026-10-22 & \texttt{8831eb5a1e56} & 489 & \texttt{9429ab54d36f425f} \\
+    2026-10-26 & \texttt{0eb33a71c7b4} & 489 & \texttt{441e8dcf566b8b58} \\
+    2026-11-02 & \texttt{3ab36ac062fa} & 489 & \texttt{8d37b5582ebe7387} \\
+    2026-11-09 & \texttt{3d9144eb07cb} & 489 & \texttt{9ceb316c376d4f8d} \\
+    2026-11-16 & \texttt{b8dbfd17fb2c} & 489 & \texttt{2bdc669e556cd094} \\
+    2026-11-23 & \texttt{9ada360b3a29} & 489 & \texttt{0594f4546a99e5c0} \\
+    2026-11-30 & \texttt{5d6293e6c1ed} & 489 & \texttt{c03539e21ecfe844} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{table}[htbp]
   \centering
-  \caption{Leak-reduction audit across all 3,918 flattened CSV records (\texttt{results/pseudonymization\_audit.json}).}
+  \caption{Leak-reduction audit across 3,918 processed records.}
   \label{tab:sanitization}
   \footnotesize
-  \begin{tabular}{@{}llrr@{}}
+  \begin{tabular}{@{}lrr@{}}
     \toprule
-    Field & Finding Category & Before Sanitization & After Sanitization \\
+    Finding category & Before & After \\
     \midrule
-    \texttt{error\_detail} & Raw hostnames & 23 & 0 \\
-    \texttt{error\_detail} & IPv4 addresses & 257 & 0 \\
-    \texttt{error\_detail} & IPv6 addresses & 16 & 0 \\
-    \texttt{cert\_validation\_error} & Raw SAN hostnames & 11 & 0 \\
-    \texttt{http\_server} & Organization banners & 88 & 0 \\
-    \midrule
-    \multicolumn{2}{@{}l}{\textbf{Unique quasi-identifier combinations (2026-11-30)}} & \multicolumn{2}{r}{\textbf{449 / 489 (91.82\%) unique sites}} \\
+    Hostnames in error details & 23 & 0 \\
+    IPv4 addresses in error details & 257 & 0 \\
+    IPv6 addresses in error details & 16 & 0 \\
+    SAN hostnames in certificate errors & 11 & 0 \\
+    Organization server banners & 88 & 0 \\
     \bottomrule
   \end{tabular}
 \end{table}

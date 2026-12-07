@@ -1,10 +1,10 @@
-# Methodological Limitations and Scope Boundaries
+# Limitations
 
-1. **Non-Probability Target Roster & No National Generalization:** Curated roster (`495` sites in S1; `489` fixed sites in S2–S8; `570` unique hostnames) with imbalanced sector sizes (`15`–`95`). Findings apply strictly to the observed Q-Day India cohort, not India's overall digital infrastructure.
-2. **Public Edge Visibility Only:** Probes target `host:443` only; `71.90%` (`197/274`) of `A/A+` sites on `2026-11-30` terminate at a detected CDN, while origin servers, internal networks, VPNs, email (`SMTP`), and codebases remain unobserved.
-3. **Short Window & Uncontrolled Execution Differences:** Seven stable weekly scans span 39 days. Between `2026-10-21` and `2026-10-22`, the roster (`-81/+75`) and `scan.go` changed under static `scannerVersion="1.0.0"`. Between `2026-10-22` and `2026-10-26`, execution metadata shifted from local Windows (`10.138.29.94`, `+05:30`) to Linux GitHub Actions (`10.1.0.*`, `Z`); observational data cannot isolate scanner location from concurrent network or target-side firewall changes.
-4. **Unidentifiability of MAR vs. MNAR:** Statistical tests reject MCAR ($p = 1.00 \times 10^{-5}$ across sectors; Fisher $p = 1.75 \times 10^{-9}$ for S2->S3 attrition), but observed data alone cannot differentiate MAR from MNAR (Little & Rubin, 2019).
-5. **No Empirical Ground Truth for Retention or Breaches:** `100%` of `shelf_life_years` values equal hardcoded sector constants (`1`–`25` yrs), and `sectorWeights` are uncalibrated priors (`0.2`–`1.0`). Neither upstream scoring nor our sensitivity envelopes establish criterion predictive validity.
-6. **Skewed Cluster Sizes & Heuristic CDN Labels:** Even in the `k=225` primary clustering model, five large CDN clusters (`n=6`–`60`) induce size skewness, making cluster-robust CIs approximate. `http_cdn` relies on `HEAD /` response headers and is unobserved for `16` reachable sites where `HEAD` failed (`unknown_head_failed`).
-7. **Privacy Governance of Redistributed Records:** Raw JSONs (`data/raw/*.json`) currently stored in earlier Git commits contain `host` and `org` institution labels; archival preprint publication should exclude raw and site-level files (via explicit approval) and retain only `dataset_pin.json` + `scripts/download_data.py` + aggregate outputs.
-8. **Classical Cryptography Security Status:** Classical RSA ($\ge 2048$-bit) and ECDSA/X25519 are not claimed broken today; HNDL exposure pertains to passive harvesting against future CRQCs, whereas certificate signatures govern future quantum authentication rather than passive decryption.
+- The website roster is curated, sector counts are unbalanced, and the sample is not representative of all Indian websites or organizations.
+- The study spans 39 days. The first snapshot has a different roster, and the scanner implementation changed between the first two snapshots while its version string remained the same.
+- The scan sees one public HTTPS endpoint. It may reach a CDN edge rather than an origin and does not measure email, internal traffic, APIs, or data-retention practices.
+- Provider classification uses response-header heuristics. Website ownership and independent organizational decisions are not observed.
+- The cluster-robust standard error depends on a small number of large groups and a chosen treatment of unclassified endpoints. The result is diagnostic and approximate.
+- The 13 score scenarios are selected examples, not a probability distribution. Their conclusions depend on the tested assumptions. Sector-specific lifetime values are analyst choices, not measured retention periods.
+- The dataset contains no breach outcomes or organization-verified data-sensitivity labels. The HNDL score is not a calibrated probability of compromise.
+- Website identifiers are deterministic hashes of a public roster. They are pseudonymous rather than anonymous.

@@ -101,61 +101,69 @@ def plot_missingness_manski() -> None:
     plt.close(fig)
 
 
-def plot_sensitivity_and_sobol() -> None:
-    """Figure 2: Monte Carlo sector rank stability and QMC Sobol variance attribution with 95% CIs."""
-    ranks = pd.read_csv(RESULTS / "sensitivity_sector_ranks.csv").sort_values("baseline_rank", ascending=False)
-    sobol = pd.read_csv(RESULTS / "sensitivity_sobol_indices.csv")
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.0))
-
-    y = np.arange(len(ranks))
-    ax1.hlines(y, ranks["mc_rank_min"], ranks["mc_rank_max"], color="#8d99ae", lw=2.2, alpha=0.6, label="MC min–max range")
-    ax1.hlines(y, ranks["mc_rank_p05"], ranks["mc_rank_p95"], color="#457b9d", lw=6.5, alpha=0.75, label="MC 5th–95th percentile")
-    ax1.scatter(ranks["baseline_rank"], y, color="#d62828", s=60, zorder=5, label="Upstream baseline rank")
-    ax1.set_yticks(y, ranks["sector"])
-    ax1.set_xlim(0.5, 10.5)
-    ax1.set_xticks(range(1, 11))
-    ax1.set_xlabel("HNDL priority rank (1 = highest mean risk)")
-    ax1.set_title("A. Sector Priority Rank Stability (2,000 Coherent MC Draws)")
-    ax1.grid(axis="x", alpha=0.25)
-    ax1.legend(frameon=False, loc="upper right")
-
-    sub = sobol[sobol["output_quantity"] == "all_reachable_mean_hndl"].sort_values("total_order_STi", ascending=True)
-    nice_names = {
-        "alpha_shelf_vs_sector": "Shelf vs. sector weight (α)",
-        "classical_cert_auth_penalty": "Classical cert auth weight",
-        "shelf_life_scale": "Confidentiality lifetime scale",
-        "sector_weight_contrast": "Sector importance contrast",
-        "exposure_grade_A_legacy": "Grade A legacy TLS penalty",
-        "exposure_grade_B_nondefault": "Grade B non-default exposure",
+def plot_measurement_scenarios() -> None:
+    """Figure 2: Deterministic score and sector-rank comparisons across stated scenarios."""
+    scenarios = pd.read_csv(RESULTS / "sensitivity_scenarios.csv")
+    baseline_score = float(scenarios.loc[scenarios["category"] == "baseline", "mean_hndl_reachable"].iloc[0])
+    short_names = {
+        "baseline_upstream": "Baseline",
+        "shelf_uniform_10y": "Uniform 10 y",
+        "shelf_mosca_long_tail_50y": "Long-retention*",
+        "shelf_short_horizon": "Short retention",
+        "weights_equal_0.5": "Equal weights",
+        "weights_cii_binary": "Binary tiers",
+        "weights_pii_commerce_telecom_elevated": "Raised PII weights",
+        "weights_alpha_1_shelf_only": "Lifetime only",
+        "weights_alpha_0_sector_only": "Sector only",
+        "exposure_no_partial_credit_B": "No Grade-B credit",
+        "exposure_legacy_A_penalty_0.15": "Legacy TLS penalty",
+        "exposure_kex_only_decoupled_cert": "Separate cert validity",
+        "exposure_classical_cert_auth_penalty_0.25": "Cert stress penalty",
     }
-    yp = np.arange(len(sub))
-    h = 0.36
-    si_vals = sub["first_order_Si"].clip(lower=0).to_numpy()
-    sti_vals = sub["total_order_STi"].clip(lower=0).to_numpy()
-    si_err = np.vstack(
-        [
-            np.maximum(0.0, si_vals - sub["first_order_ci95_low"].clip(lower=0).to_numpy()),
-            np.maximum(0.0, sub["first_order_ci95_high"].clip(lower=0).to_numpy() - si_vals),
-        ]
-    )
-    sti_err = np.vstack(
-        [
-            np.maximum(0.0, sti_vals - sub["total_order_ci95_low"].clip(lower=0).to_numpy()),
-            np.maximum(0.0, sub["total_order_ci95_high"].clip(lower=0).to_numpy() - sti_vals),
-        ]
-    )
-    ax2.barh(yp - h / 2, si_vals, xerr=si_err, height=h, color="#2a9d8f", capsize=2, label="First-order Sobol (S_i, 95% CI)")
-    ax2.barh(yp + h / 2, sti_vals, xerr=sti_err, height=h, color="#264653", capsize=2, label="Total-order Sobol (S_Ti, 95% CI)")
-    ax2.set_yticks(yp, [nice_names.get(p, p) for p in sub["parameter"]])
-    ax2.set_xlabel("Proportion of output variance explained")
-    ax2.set_xlim(0, 0.72)
-    ax2.set_title("B. QMC Sobol Global Variance Attribution (Mean HNDL)")
-    ax2.grid(axis="x", alpha=0.25)
-    ax2.legend(frameon=False, loc="lower right")
+    palette = {
+        "baseline": "#264653",
+        "literature_informed": "#2a9d8f",
+        "hypothetical_stress_test": "#e9a03b",
+    }
+    scenarios = scenarios.iloc[::-1].reset_index(drop=True)
+    colors = [palette[c] for c in scenarios["category"]]
+    labels = [short_names.get(s, s) for s in scenarios["scenario_id"]]
+    y = np.arange(len(scenarios))
 
-    fig.tight_layout()
-    fig.savefig(RESULTS / "fig2_hndl_sensitivity_and_sobol.png", dpi=300)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 6.0), sharey=True)
+    ax1.barh(y, scenarios["mean_hndl_reachable"], color=colors, height=0.72)
+    ax1.set_yticks(y, labels)
+    ax1.set_xlim(0, 35)
+    ax1.set_xlabel("Mean HNDL score (0–100)")
+    ax1.set_title("A. Mean score under each stated choice")
+    ax1.grid(axis="x", alpha=0.25)
+    ax1.axvline(baseline_score, color="#264653", linestyle=":", linewidth=1.2)
+
+    ax2.scatter(
+        scenarios["sector_kendall_vs_baseline"],
+        y,
+        c=colors,
+        s=48,
+        zorder=3,
+    )
+    ax2.axvline(1.0, color="#264653", linestyle=":", linewidth=1.2)
+    ax2.set_xlim(0.65, 1.03)
+    ax2.set_xlabel("Sector-rank agreement with baseline (Kendall τ)")
+    ax2.set_title("B. Sector ordering across scenarios")
+    ax2.grid(axis="x", alpha=0.25)
+    from matplotlib.lines import Line2D
+    legend = [
+        Line2D([0], [0], marker="s", color="none", markerfacecolor=palette[key], markersize=8, label=label)
+        for key, label in [
+            ("baseline", "Upstream baseline"),
+            ("literature_informed", "Literature-informed"),
+            ("hypothetical_stress_test", "Hypothetical stress test"),
+        ]
+    ]
+    ax2.legend(handles=legend, frameon=False, loc="lower right")
+    fig.text(0.01, 0.01, "*Sector lifetime values in this illustrative scenario are analyst-selected.", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(RESULTS / "fig2_measurement_scenarios.png", dpi=300)
     plt.close(fig)
 
 
@@ -180,25 +188,25 @@ def plot_temporal_and_clustering() -> None:
             fontsize=8.2,
         )
     pretty_cdn = {
-        "unknown_no_header_match": "Unknown (no CDN header)",
+        "unknown_no_header_match": "Unclassified (no header match)",
         "cloudfront": "Amazon CloudFront",
         "cloudflare": "Cloudflare",
         "akamai": "Akamai",
-        "other": "Other CDN header",
-        "unknown_head_failed": "Unknown (HEAD failed)",
+        "other": "Other provider label",
+        "unknown_head_failed": "Unclassified (HEAD failed)",
         "fastly": "Fastly",
     }
     ax1.set_yticks(y, [pretty_cdn.get(c, c) for c in cdn["http_cdn_status"]])
     ax1.set_xlim(0, 290)
-    ax1.set_xlabel("Reachable websites (2026-11-30, n=446)")
-    ax1.set_title("A. Provider/CDN Clustering of Default PQ Deployment")
+    ax1.set_xlabel("Reachable websites (2026-11-30; total n=446)")
+    ax1.set_title("A. Default PQ by observed provider label")
     ax1.grid(axis="x", alpha=0.25)
     cl = tsum["latest_cdn_clustering"]
     pr = cl["primary_5cdn_shared_srv_singletons"]
     ax1.text(
         0.97,
         0.16,
-        f"Provider+Server ICC = {pr['icc']:.3f} (k={pr['k_clusters']})\nDEFF = {pr['deff']:.1f} (N_eff = {pr['n_eff']:.1f})\nMcFadden R²: CDN={cl['mcfadden_pseudo_r2_cdn_status_only']:.3f} vs Sector={cl['mcfadden_pseudo_r2_sector_only']:.3f}",
+        f"Heuristic grouping: {pr['k_clusters']} clusters\nEstimated variance inflation: {pr['deff']:.1f}×\nCluster-robust SE: {pr['cr1_se_pct']:.2f} pp\n(estimate depends on grouping)",
         transform=ax1.transAxes,
         ha="right",
         va="bottom",
@@ -212,7 +220,7 @@ def plot_temporal_and_clustering() -> None:
         ("Persistent PQ\n(all reachable)", pq_traj["persistent_pq_default"], "#2a9d8f"),
         ("Never PQ\n(all reachable)", pq_traj["never_pq_default"], "#457b9d"),
         ("Reachable ≤1 scan\n(missingness-dominated)", pq_traj["insufficient_reachability_le1"], "#8d99ae"),
-        ("Monotonic 0→1\n(11/28 on volt-adc)", pq_traj["monotonic_upward_adoption"], "#e9c46a"),
+        ("Monotonic 0→1\n(11/28 share proxy banner)", pq_traj["monotonic_upward_adoption"], "#e9c46a"),
         ("Intermittent 1→0→1\n(all 6 on 'other' CDN)", pq_traj["intermittent_oscillating_pq"], "#f4a261"),
         ("Monotonic 1→0\n(regression)", pq_traj["monotonic_downward_regression"], "#d62828"),
     ]
@@ -301,7 +309,7 @@ def plot_framework_comparison() -> None:
 def main() -> None:
     RESULTS.mkdir(parents=True, exist_ok=True)
     plot_missingness_manski()
-    plot_sensitivity_and_sobol()
+    plot_measurement_scenarios()
     plot_temporal_and_clustering()
     plot_framework_comparison()
     print("Generated 4 publication-quality Phase 2 figures in results/.")

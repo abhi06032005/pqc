@@ -20,17 +20,14 @@ from scripts.common import (
     compat_fallback_used,
     truth,
 )
-from scripts.sensitivity_analysis import compute_kex_only_grade, score_dataframe
-
-RNG_SEED = 20261206
-COHERENT_MC_REPS = 2000
+from scripts.sensitivity_analysis import compute_kex_only_grade, scenario_specs, score_dataframe
 
 
 def evaluate_coherent_theta(
     reach_df: pd.DataFrame,
     unreach_df: pd.DataFrame,
     sectors_list: list[str],
-    shelf_mult_by_sec: dict[str, float] | None = None,
+    shelf_override: dict[str, float] | None = None,
     sector_weights: dict[str, float] | None = None,
     alpha: float = 0.6,
     cap: float = 25.0,
@@ -40,19 +37,9 @@ def evaluate_coherent_theta(
 ) -> dict[str, tuple[float, float, float]]:
     """Evaluate all sectors simultaneously under ONE internally consistent global parameterization."""
     w_use = sector_weights if sector_weights is not None else SECTOR_WEIGHTS
-    if shelf_mult_by_sec is not None:
-        sh_r = np.clip(
-            pd.to_numeric(reach_df["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
-            * np.array([shelf_mult_by_sec[s] for s in reach_df["sector"]]),
-            1.0,
-            50.0,
-        )
-        sh_u = np.clip(
-            pd.to_numeric(unreach_df["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
-            * np.array([shelf_mult_by_sec[s] for s in unreach_df["sector"]]),
-            1.0,
-            50.0,
-        )
+    if shelf_override is not None:
+        sh_r = np.array([shelf_override.get(s, SECTOR_DEFAULTS.get(s, 10.0)) for s in reach_df["sector"]], dtype=float)
+        sh_u = np.array([shelf_override.get(s, SECTOR_DEFAULTS.get(s, 10.0)) for s in unreach_df["sector"]], dtype=float)
     else:
         sh_r = pd.to_numeric(reach_df["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
         sh_u = pd.to_numeric(unreach_df["shelf_life_years"], errors="coerce").to_numpy(dtype=float)
@@ -208,78 +195,29 @@ def run_uncertainty_framework() -> dict[str, object]:
             )
     pd.DataFrame(breakdown_rows).to_csv(RESULTS / "framework_dimension_breakdown.csv", index=False)
 
-    # Evaluate sectors under 10 coherent deterministic global scenarios (same theta^(m) across all sectors)
+    # Reuse the same 13 global scenarios as the standalone sensitivity analysis.
     reach_df = assessed[assessed["_reachable"]].copy().reset_index(drop=True)
     unreach_df = assessed[~assessed["_reachable"]].copy().reset_index(drop=True)
     sectors_list = sorted(assessed["sector"].unique().tolist())
 
-    coherent_thetas = [
-        ("baseline_upstream", None, SECTOR_WEIGHTS, 0.6, 25.0, None, 0.0, False),
-        ("shelf_uniform_10y", {s: 10.0 / SECTOR_DEFAULTS[s] for s in sectors_list}, SECTOR_WEIGHTS, 0.6, 25.0, None, 0.0, False),
-        (
-            "shelf_mosca_long_tail_50y",
-            {"government": 2.0, "healthcare": 2.0, "insurance": 25.0 / 15.0, "banking": 1.5, "stock_broking": 1.5, "payments": 10.0 / 7.0, "telecom": 7.0 / 5.0, "education": 7.0 / 5.0, "ecommerce": 5.0 / 3.0, "media": 1.0},
-            SECTOR_WEIGHTS,
-            0.6,
-            50.0,
-            None,
-            0.0,
-            False,
-        ),
-        ("shelf_short_horizon", {s: 0.5 for s in sectors_list}, SECTOR_WEIGHTS, 0.6, 25.0, None, 0.0, False),
-        ("weights_equal_0.5", None, {s: 0.5 for s in SECTOR_WEIGHTS}, 0.6, 25.0, None, 0.0, False),
-        (
-            "weights_cii_binary",
-            None,
-            {"government": 1.0, "healthcare": 1.0, "banking": 1.0, "insurance": 1.0, "stock_broking": 1.0, "payments": 1.0, "telecom": 1.0, "education": 0.25, "ecommerce": 0.25, "media": 0.25, "other": 0.5},
-            0.6,
-            25.0,
-            None,
-            0.0,
-            False,
-        ),
-        ("weights_alpha_1_shelf_only", None, SECTOR_WEIGHTS, 1.0, 25.0, None, 0.0, False),
-        ("weights_alpha_0_sector_only", None, SECTOR_WEIGHTS, 0.0, 25.0, None, 0.0, False),
-        ("exposure_kex_only_decoupled_cert", None, SECTOR_WEIGHTS, 0.6, 25.0, None, 0.0, True),
-        ("exposure_classical_cert_auth_0.25", None, SECTOR_WEIGHTS, 0.6, 25.0, None, 0.25, False),
-    ]
+    coherent_thetas = scenario_specs()
 
     det_sector_evals: dict[str, list[tuple[float, float, float]]] = {s: [] for s in sectors_list}
-    for _, sm, wd, al, cap, em, cp, ko in coherent_thetas:
-        st = evaluate_coherent_theta(reach_df, unreach_df, sectors_list, sm, wd, al, cap, em, cp, ko)
-        for s in sectors_list:
-            det_sector_evals[s].append(st[s])
-
-    # Also run 2,000 coherent Monte Carlo draws (each draw uses ONE shared global theta across all sectors)
-    rng = np.random.default_rng(RNG_SEED)
-    mc_cc_means = {s: [] for s in sectors_list}
-    mc_joint_lows = {s: [] for s in sectors_list}
-    mc_joint_highs = {s: [] for s in sectors_list}
-    for _ in range(COHERENT_MC_REPS):
-        sc_mult = float(rng.uniform(0.5, 1.5))
-        sm_draw = {s: sc_mult for s in sectors_list}
-        w_draw = {s: float(np.clip(w + rng.uniform(-0.25, 0.25), 0.1, 1.0)) for s, w in SECTOR_WEIGHTS.items()}
-        al_draw = float(rng.uniform(0.2, 0.8))
-        eb_draw = float(rng.uniform(0.3, 1.0))
-        ea_draw = float(rng.uniform(0.0, 0.15))
-        cp_draw = float(rng.uniform(0.0, 0.35))
-        cap_draw = float(rng.choice([25.0, 35.0, 50.0]))
+    for spec in coherent_thetas:
         st = evaluate_coherent_theta(
             reach_df,
             unreach_df,
             sectors_list,
-            sm_draw,
-            w_draw,
-            al_draw,
-            cap_draw,
-            {"A+": 0.0, "A": ea_draw, "B": eb_draw, "C": 1.0, "D": 1.0, "F": 1.0},
-            cp_draw,
-            False,
+            spec.get("shelf_override"),
+            spec.get("sector_weights"),
+            float(spec.get("alpha", 0.6)),
+            float(spec.get("shelf_cap_years", 25.0)),
+            spec.get("exposure_map"),
+            float(spec.get("cert_auth_penalty", 0.0)),
+            bool(spec.get("kex_only_grade_override", False)),
         )
         for s in sectors_list:
-            mc_cc_means[s].append(st[s][0])
-            mc_joint_lows[s].append(st[s][1])
-            mc_joint_highs[s].append(st[s][2])
+            det_sector_evals[s].append(st[s])
 
     sec_rows = []
     for sec in sectors_list:
@@ -299,8 +237,6 @@ def run_uncertainty_framework() -> dict[str, object]:
         cc_scen_hi = max(x[0] for x in det_tuples)
         joint_coherent_lo = min(x[1] for x in det_tuples)
         joint_coherent_hi = max(x[2] for x in det_tuples)
-        mc_p05 = float(np.percentile(mc_joint_lows[sec], 5))
-        mc_p95 = float(np.percentile(mc_joint_highs[sec], 95))
 
         sec_rows.append(
             {
@@ -323,8 +259,6 @@ def run_uncertainty_framework() -> dict[str, object]:
                 "dim5_coherent_joint_low": round(joint_coherent_lo, 2),
                 "dim5_coherent_joint_high": round(joint_coherent_hi, 2),
                 "dim5_coherent_interval_width": round(joint_coherent_hi - joint_coherent_lo, 2),
-                "dim5_mc_p05_low": round(mc_p05, 2),
-                "dim5_mc_p95_high": round(mc_p95, 2),
             }
         )
     sec_comp = pd.DataFrame(sec_rows).sort_values("orig_cc_hndl_mean", ascending=False).reset_index(drop=True)
@@ -335,8 +269,6 @@ def run_uncertainty_framework() -> dict[str, object]:
     cc_scen_overlap = 0
     joint_coherent_overlap = 0
     det_rank_reversals = 0
-    mc_reversals_ge5pct = 0
-    mc_manski_overlap_ge50pct = 0
 
     for i in range(len(sectors_list)):
         for j in range(i + 1, len(sectors_list)):
@@ -355,18 +287,6 @@ def run_uncertainty_framework() -> dict[str, object]:
             if any(d > 0 for d in diffs_det) and any(d < 0 for d in diffs_det):
                 det_rank_reversals += 1
 
-            # Coherent MC within-draw comparisons
-            mc_a = np.array(mc_cc_means[a])
-            mc_b = np.array(mc_cc_means[b])
-            frac_a_gt_b = float(np.mean(mc_a > mc_b))
-            if 0.05 <= frac_a_gt_b <= 0.95:
-                mc_reversals_ge5pct += 1
-            # Fraction of MC draws where within-draw Manski intervals [L_A, U_A] and [L_B, U_B] overlap
-            m_la, m_ha = np.array(mc_joint_lows[a]), np.array(mc_joint_highs[a])
-            m_lb, m_hb = np.array(mc_joint_lows[b]), np.array(mc_joint_highs[b])
-            overlap_draws = np.maximum(m_la, m_lb) <= np.minimum(m_ha, m_hb)
-            if float(np.mean(overlap_draws)) >= 0.50:
-                mc_manski_overlap_ge50pct += 1
 
     pq_default_but_grade_f = int(((assessed["_reachable"]) & assessed["_default_pq"] & (assessed["grade"] == "F")).sum())
     a_plus_or_a_with_classical_cert = int((assessed["_reachable"] & assessed["grade"].isin(["A+", "A"])).sum())
@@ -382,7 +302,6 @@ def run_uncertainty_framework() -> dict[str, object]:
         "latest_snapshot_id": latest_id,
         "total_sites": int(len(assessed)),
         "coherent_deterministic_scenarios": len(coherent_thetas),
-        "coherent_mc_reps": COHERENT_MC_REPS,
         "conflations_exposed": {
             "pq_default_receiving_grade_F_due_to_cert": pq_default_but_grade_f,
             "grade_A_plus_or_A_still_100pct_classical_cert": a_plus_or_a_with_classical_cert,
@@ -400,13 +319,12 @@ def run_uncertainty_framework() -> dict[str, object]:
             "joint_coherent_envelope_overlapping_pct": round(100.0 * joint_coherent_overlap / total_pairs, 2),
             "within_scenario_deterministic_rank_reversal_pairs": det_rank_reversals,
             "within_scenario_deterministic_rank_reversal_pct": round(100.0 * det_rank_reversals / total_pairs, 2),
-            "within_draw_mc_rank_reversal_ge5pct_pairs": mc_reversals_ge5pct,
-            "within_draw_mc_manski_overlap_ge50pct_pairs": mc_manski_overlap_ge50pct,
         },
         "epistemic_disclaimer": (
             "Without independent ground-truth organizational data retention lifetimes or compromise outcomes, "
-            "neither the upstream HNDL score nor the 5D framework claims superior predictive accuracy; "
-            "evaluating all sectors under coherent global scenarios avoids mixing incompatible parameter extremes."
+            "neither the upstream HNDL score nor this reporting framework claims superior predictive accuracy. "
+            "The scenario envelope contains only the 13 stated choices; it is not a probability interval, "
+            "and different choices could produce different bounds."
         ),
     }
     (RESULTS / "framework_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -417,7 +335,7 @@ def main() -> None:
     summary = run_uncertainty_framework()
     sp = summary["sector_pair_separability_coherent"]
     print(
-        f"Framework evaluation complete (coherent scenarios): "
+        f"Framework evaluation complete ({summary['coherent_deterministic_scenarios']} shared scenarios): "
         f"Joint envelope overlap={sp['joint_coherent_envelope_overlapping_pairs']}/{sp['total_sector_pairs']} ({sp['joint_coherent_envelope_overlapping_pct']}%), "
         f"CC parameter overlap={sp['cc_parameter_envelope_overlapping_pairs']}/{sp['total_sector_pairs']} ({sp['cc_parameter_envelope_overlapping_pct']}%), "
         f"within-scenario reversals={sp['within_scenario_deterministic_rank_reversal_pairs']}/{sp['total_sector_pairs']}."

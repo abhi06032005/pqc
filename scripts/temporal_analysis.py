@@ -23,7 +23,7 @@ SHARED_ORIGIN_BANNERS = {"volt-adc", "Google Frontend", "awselb/2.0"}
 
 
 def compute_cluster_metrics(values: np.ndarray, clusters: np.ndarray) -> dict[str, float]:
-    """Compute one-way ICC(1), generalized Kish DEFF, effective N, and CR1 SE with t-df."""
+    """Compute one-way ICC(1), generalized Kish DEFF, and CR1 SE with t-df."""
     df_tmp = pd.DataFrame({"y": values, "c": clusters})
     stats = df_tmp.groupby("c")["y"].agg(["count", "mean"])
     k = len(stats)
@@ -35,7 +35,6 @@ def compute_cluster_metrics(values: np.ndarray, clusters: np.ndarray) -> dict[st
             "k_clusters": float(k),
             "icc": 0.0,
             "deff": 1.0,
-            "n_eff": float(n),
             "naive_se_pct": round(100.0 * naive_se, 3),
             "cr1_se_pct": round(100.0 * naive_se, 3),
             "ci95_t_low_pct": round(100.0 * mean_val, 3),
@@ -53,7 +52,6 @@ def compute_cluster_metrics(values: np.ndarray, clusters: np.ndarray) -> dict[st
     m_bar = n / k
     cv2 = float(np.var(stats["count"], ddof=0) / (m_bar ** 2)) if m_bar > 0 else 0.0
     deff = 1.0 + ((1.0 + cv2) * m_bar - 1.0) * icc
-    n_eff = n / deff if deff > 0 else float(n)
 
     df_tmp["r"] = values - mean_val
     g = df_tmp.groupby("c")["r"].sum().to_numpy(dtype=float)
@@ -66,7 +64,6 @@ def compute_cluster_metrics(values: np.ndarray, clusters: np.ndarray) -> dict[st
         "k_clusters": int(k),
         "icc": round(icc, 4),
         "deff": round(deff, 3),
-        "n_eff": round(n_eff, 2),
         "naive_se_pct": round(100.0 * naive_se, 3),
         "cr1_se_pct": round(100.0 * cr1_se, 3),
         "ci95_t_low_pct": round(ci_lo, 3),
@@ -405,7 +402,7 @@ def main() -> None:
     pr = cl["primary_5cdn_shared_srv_singletons"]
     print(
         f"Temporal analysis complete: {summary['stable_cohort_sites']} cohort sites; "
-        f"Primary k={pr['k_clusters']} ICC={pr['icc']}, DEFF={pr['deff']}, N_eff={pr['n_eff']}, CR1_SE={pr['cr1_se_pct']}pp; "
+        f"Primary k={pr['k_clusters']} ICC={pr['icc']}, DEFF={pr['deff']}, CR1_SE={pr['cr1_se_pct']}pp; "
         f"McFadden R2(sector)={cl['mcfadden_pseudo_r2_sector_only']} vs R2(cdn)={cl['mcfadden_pseudo_r2_cdn_status_only']}."
     )
 

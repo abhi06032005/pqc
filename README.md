@@ -1,76 +1,57 @@
-# Uncertainty in Post-Quantum Readiness Assessment: A Longitudinal Audit of India's Public TLS Infrastructure
+# Uncertainty in Public Post-Quantum TLS Readiness Measures
 
-## What This Project Does
+This project is an independent, reproducible secondary audit of the public Q-Day India TLS dataset. It checks how missing scans, shared infrastructure, and score assumptions affect public post-quantum readiness summaries. No live scans or probes were run.
 
-Public dashboards track how prepared websites are for **post-quantum cryptography (PQC)**—new encryption math built to resist future quantum computers. Many trackers turn TLS connection scans into simple letter grades (`A+` through `F`) and a **Harvest Now, Decrypt Later (HNDL)** score (0–100) so organizations know which sectors to fix first.
+The pinned archive contains 3,918 scan records for 570 pseudonymous websites across eight snapshots from October 21 to November 30, 2026. The seven later snapshots use the same 489-site panel. Raw data are preserved as received; the analysis does not alter them to change outcomes.
 
-This repository audits whether those grades, scores, and sector rankings hold up when we examine missing scan results, formula assumptions, and shared cloud hosting providers. We analyze **3,918 public TLS scan records across 570 websites over 39 days** (8 weekly snapshots, October 21 to November 30, 2026) from the pinned [Q-Day India](https://github.com/JyotirmoyLaha/Q-Day-India) dataset. We never run live scans or probe active websites.
+## Main findings
 
-## Background in Plain Terms
+- In the October 22–26 transition, 35 of 225 previously classical endpoints became unreachable (15.6%), compared with 3 of 251 PQ-default endpoints (1.2%). Fisher's exact test gives p = 1.75 × 10⁻⁹. This is an association in one transition, not evidence that posture caused scan failure.
+- On November 30, 276 of 446 reachable endpoints used default hybrid PQ key exchange. The other 43 of 489 sites were unobserved. Counting every missing site as classical or PQ-enabled gives cohort adoption bounds of 56.4% to 65.2%.
+- If a downstream analyst averages raw JSON without filtering unreachable records, the government mean HNDL score falls from 54.55 to 37.89 because the schema stores zero for missing scores. The upstream dashboard excludes ungraded records; this is a missing-data warning for secondary analyses.
+- The latest cohort has 446 reachable endpoints overall. Header heuristics assigned one of five provider labels to 207 endpoints; 239 were unclassified. Of 276 PQ-default endpoints, 198 had one of those labels. The labels describe observed public edges, not independently verified organization decisions.
+- Eleven of 28 persistent classical-to-PQ transitions in the stable panel shared a volt-adc proxy banner. This is consistent with a common infrastructure rollout, but does not prove causation or organization-level action.
+- The scoring pipeline compares 13 fixed scenarios: one upstream baseline, three literature-informed choices, and nine hypothetical stress tests. The literature-informed scenarios kept broad sector ordering stable (Kendall rank agreement at least 0.956; maximum movement one position). Some middle sectors moved by up to three positions in the stress tests. These results depend on the selected values and are not probabilities or calibrated risks.
+- Across 3,607 reachable scans, no post-quantum certificate signature was observed. In the latest snapshot, two endpoints used default PQ key exchange but received grade F because their certificate chains were invalid.
 
-When a browser connects over HTTPS/TLS, two separate protections happen:
-1. **Key exchange (protects confidentiality today):** Browser and server agree on a temporary session key. Because attackers can record encrypted traffic today and decrypt it years later when a capable quantum computer exists (*Harvest Now, Decrypt Later*), hybrid post-quantum key exchange (`X25519MLKEM768`) protects passive traffic right away—if enabled by default.
-2. **Digital certificates (protects identity in the future):** Servers prove who they are with classical RSA or ECDSA certificates. Classical certificates are **not** broken today and cannot be used to decrypt old recorded traffic, though they will eventually need post-quantum signatures before quantum computers operate in real time.
+## Security context
 
-External HTTPS scans also measure only a website's public front door (often a Content Delivery Network proxy), not internal networks, email servers, or how long organizations actually retain data.
+Hybrid TLS key exchange can protect a session's confidentiality against future decryption of recorded traffic. Certificate signatures provide authentication and concern future impersonation. These are different properties. A public TLS scan measures the endpoint reached by the probe, which can be a CDN edge or reverse proxy; it does not establish the organization's origin, internal network, email security, or data-retention practice.
 
-## Main Findings
+## Reproduce
 
-1. **Upstream math is exact, but silent schema zeros can mislead downstream analysts (`verify_raw_recomputation.py`):**
-   - Independent Python recomputation directly from the raw JSON files matches Q-Day India's scoring rules row-by-row with **0 mismatches across all 3,918 records**.
-   - While the Q-Day India website cleanly hides risk gauges when a scan fails (`grade = null`), raw JSON files store a non-nullable integer `hndlRisk: 0` for unreachable targets. Any secondary analysis that averages `hndlRisk` without filtering on `reachable = true` mistakes failed scans for zero risk.
-   - An unversioned update to the scanner probe file (`scan.go`) occurred between Snapshot 1 and Snapshot 2 while `scannerVersion` stayed `"1.0.0"`.
+Use Python 3.13.7 and the exact package versions in requirements.txt. From this directory:
 
-2. **Missing scans are not random, overlapping 9 of 45 sector pairs (`missingness_analysis.py`):**
-   - Overall, **7.94%** (311/3,918) of scan attempts failed, rising to **30.53%** in `government` and **26.67%** in `telecom` on 2026-11-30 (Monte Carlo exact $p = 1.00 \times 10^{-5}$; closed-panel Cochran's $Q = 105.23$, $p = 2.03 \times 10^{-20}$).
-   - Rejecting Missing Completely At Random (MCAR) does not tell us whether failures depend on sector (MAR) or hidden server weaknesses (MNAR). Worst-to-best **Manski identification bounds** show `government` adoption lies anywhere between **31.58% and 62.11%**, overlapping 9 of 45 sector pairs.
-   - Accidentally including `hndlRisk: 0` placeholders lowers average `government` HNDL risk by **16.65 points** (54.55 to 37.89).
+    python -m venv .venv
+    .venv\Scripts\activate
+    python -m pip install -r requirements.txt
+    python -m scripts.download_data
+    python -m scripts.validate_data
+    python -m scripts.preprocess
+    python -m scripts.verify_raw_recomputation
+    python -m scripts.missingness_analysis
+    python -m scripts.sensitivity_analysis
+    python -m scripts.temporal_analysis
+    python -m scripts.uncertainty_framework
+    python -m scripts.generate_figures
+    python -m pytest -v
+    cd paper
+    tectonic main.tex
 
-3. **Unmeasured formula weights drive HNDL variance more than subtle TLS details (`sensitivity_analysis.py`):**
-   - Across 13 consistent scoring scenarios, average HNDL risk shifts **1.80x** (17.09 to 30.83). Over 61% of sites score exactly 0 (`A/A+`), hiding rank movement among the 172 at-risk websites.
-   - Converged Sobol sensitivity indices (`n = 4,096`) show that **57.33%** of score variance (`S_Ti`) comes from the analyst weight $\alpha$ balancing shelf life against sector weight, followed by hypothetical certificate penalties (`25.26%`) and shelf-life scaling (`15.49%`).
-   - Top (`government`) and bottom (`ecommerce`, `media`) sector priorities stay stable across parameter changes, while mid-tier sectors swing by 4–6 rank positions.
+If the pinned snapshots are already present under data/raw, the download step may be skipped. The analysis never edits raw snapshots. Bootstrap steps use the fixed seed 20261206. The 13 scenario comparisons are deterministic.
 
-4. **Shared cloud CDNs drive most adoption and shrink the effective sample size (`temporal_analysis.py`):**
-   - Five major CDN groups deliver **71.74%** (198/276) of default post-quantum endpoints on 2026-11-30 (`cloudflare`: 54/54; `fastly`: 6/6; `akamai`: 51/52; `cloudfront`: 58/60; `other`: 29/35), whereas unclassified origins sit at **30.94%** (69/223).
-   - Because shared edges update customers together (`ICC = 0.8003`, `DEFF = 19.794`), our 446 reachable websites behave like only **~22.5 independent observations**, widening the 95% confidence interval on overall adoption from ±4.5 pp to **[45.55%, 78.22%]** (SE ±8.29 pp).
-   - Nearly 40% (11/28) of sites gaining PQC over the 7-week stable panel shared a single `volt-adc` proxy banner, and 33 of 69 letter-grade changes happened without any change in key exchange.
+## Repository contents
 
-5. **Separating five dimensions improves clarity (`uncertainty_framework.py`):**
-   - Splitting key exchange, certificate authentication (**0%** PQC across all 3,607 reachable scans), scan completeness, weekly consistency, and consistent scenario bounds exposes two `F`-graded websites that already negotiate PQ key exchange (failing only certificate checks).
-   - Across 45 sector pairs under identical global parameter assumptions, **51.11% (23/45)** have overlapping parameter envelopes, **24.44% (11/45)** reverse rank inside consistent scenarios, and **57.78% (26/45)** overlap once missing-scan bounds are included. Separating dimensions improves reporting transparency without claiming improved predictive accuracy for security breaches.
+- paper: LaTeX preprint, verified bibliography, and compiled PDF.
+- data: upstream pin, schema, raw snapshots, processed sanitized table, and source manifest with checksums.
+- scripts: validation, sanitization, score recomputation, missingness analysis, scenario comparisons, temporal analysis, and figure generation.
+- results: regenerated aggregate tables, summaries, audit records, and four figures.
+- reports: data audit, literature review, reference verification, limitations, corrections log, and revision audit.
+- INTERVIEW_GUIDE.md: 15 likely research interview questions and concise answers.
+- tests: automated reproducibility and invariant checks.
 
-## Repository Layout
+## Privacy, ethics, and AI disclosure
 
-- `paper/`: Accessible academic preprint (`main.tex`, `references.bib`, and compiled `preprint.pdf`).
-- `data/`: Pinned upstream commit & SHA-256 manifest (`dataset_pin.json`, `pinned_scan.schema.json`), preserved upstream snapshots (`raw/`), and sanitized tabular dataset (`processed/master_dataset.csv`).
-- `scripts/`: Verification and analysis scripts (`verify_raw_recomputation.py`, `missingness_analysis.py`, `sensitivity_analysis.py`, `temporal_analysis.py`, `uncertainty_framework.py`, `generate_figures.py`, etc.).
-- `results/`: Aggregate tables, JSON summaries, `pseudonymization_audit.json`, `raw_json_independent_audit.json`, and figures (`fig1_*`–`fig4_*`).
-- `reports/`: Scientific audit (`final_scientific_audit.md`), live-verified bibliography audit (`reference_verification.md`), `corrections_log.md`, `literature_review.md`, `phase2_findings.md`, and `limitations.md`.
-- `tests/`: Automated pytest checks (`test_pipeline.py`) recomputing all numbers and verifying invariants.
+The processed table removes hostnames, IP addresses, and organization-specific banners. Its stable website identifiers are hashes of a public target list, so they remain pseudonymous. This paper reports aggregate results only. Any public companion release should include the dataset pin, verification code, and aggregate outputs rather than site-level scan records.
 
-## Reproduce from a Clean Environment
-
-Tested on Python `3.13.7` with pinned dependencies in `requirements.txt` and fixed random seed `20261206`:
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements.txt
-python -m scripts.download_data
-python -m scripts.validate_data
-python -m scripts.preprocess
-python -m scripts.verify_raw_recomputation
-python -m scripts.missingness_analysis
-python -m scripts.sensitivity_analysis
-python -m scripts.temporal_analysis
-python -m scripts.uncertainty_framework
-python -m scripts.generate_figures
-python -m pytest -v
-```
-
-## Privacy and Limitations Note
-
-- Zero live website probing was performed. Sanitization in `scripts/preprocess.py` removes leaked IP addresses, hostnames, and org banners from `master_dataset.csv` (`0` direct leaks remaining), though `website_id` uses unsalted SHA-256 over a public roster and `91.82%` of latest-snapshot rows have unique attribute combinations. Published reports and paper tables therefore contain strictly aggregate sector and cluster results.
-- While upstream CC BY 4.0 raw snapshots remain preserved in prior commits without rewriting Git history, public archival releases companion to the paper should redistribute only `dataset_pin.json`, retrieval/verification code, and aggregate outputs.
-- Results describe a curated 489-site non-probability roster over 39 days using sector-constant retention assumptions (`shelfLifeYears`) and cannot be generalized to all websites in India.
+Generative AI assistance was used during code editing, analysis refactoring, literature organization, and prose revision. The analysis is reproducible from pinned inputs and scripts. The author remains responsible for reviewing the final manuscript and claims before submission.

@@ -169,8 +169,8 @@ def test_missingness_bounds_and_exact_tests():
     assert msum["longitudinal_cochran_q_pvalue"] < 1e-10
 
 
-def test_sensitivity_formula_and_sobol_convergence():
-    """Unit-test generalized HNDL formula and verify QMC Sobol convergence and non-negativity."""
+def test_sensitivity_formula_and_documented_scenarios():
+    """Check the score formula and the shared deterministic scenario set."""
     assert compute_hndl_from_params("A+", "government", 25) == 0
     assert compute_hndl_from_params("B", "government", 25) == 30
     assert compute_hndl_from_params("C", "government", 25) == 100
@@ -179,18 +179,20 @@ def test_sensitivity_formula_and_sobol_convergence():
 
     scen = pd.read_csv(RESULTS / "sensitivity_scenarios.csv")
     base = scen[scen["scenario_id"] == "baseline_upstream"].iloc[0]
-    assert base["site_spearman_rho_all"] == 1.0
-    assert base["sector_kendall_tau"] == 1.0
-
-    sobol = pd.read_csv(RESULTS / "sensitivity_sobol_indices.csv")
-    assert (sobol["first_order_Si"] >= -0.005).all()
-    assert (sobol["total_order_STi"] >= sobol["first_order_Si"] - 0.005).all()
-    all_sum_si = sobol[sobol["output_quantity"] == "all_reachable_mean_hndl"]["first_order_Si"].sum()
-    assert 0.85 <= all_sum_si <= 1.05
+    assert base["site_spearman_vs_baseline"] == 1.0
+    assert base["sector_kendall_vs_baseline"] == 1.0
+    assert len(scen) == 13
+    assert scen["category"].value_counts().to_dict() == {
+        "hypothetical_stress_test": 9,
+        "literature_informed": 3,
+        "baseline": 1,
+    }
 
     ssum = json.loads((RESULTS / "sensitivity_summary.json").read_text(encoding="utf-8"))
-    assert ssum["sobol_convergence_max_drift_2048_to_4096"]["Si"] < 0.02
-    assert ssum["sobol_convergence_max_drift_2048_to_4096"]["STi"] < 0.02
+    assert ssum["deterministic_scenarios_count"] == 13
+    assert ssum["literature_informed_sector_stability"]["maximum_rank_shift"] <= 1
+    assert ssum["literature_informed_sector_stability"]["minimum_kendall_tau_vs_baseline"] >= 0.95
+    assert ssum["hypothetical_stress_test_results"]["maximum_rank_shift"] == 3
 
 
 def test_temporal_cohort_and_clustering_invariants():
@@ -213,7 +215,7 @@ def test_temporal_cohort_and_clustering_invariants():
 
 
 def test_framework_dimensions_and_coherent_envelopes():
-    """Verify 5D framework dimensions sum to 489 and coherent sector envelopes contain baseline/naive."""
+    """Verify reported dimensions and scenario envelopes against the observed baseline."""
     bdown = pd.read_csv(RESULTS / "framework_dimension_breakdown.csv")
     for _, grp in bdown.groupby("dimension"):
         assert int(grp["websites"].sum()) == 489
@@ -224,6 +226,8 @@ def test_framework_dimensions_and_coherent_envelopes():
     assert (comp["orig_naive_hndl_mean"] <= comp["dim5_coherent_joint_high"]).all()
     assert (comp["cc_coherent_scen_low"] <= comp["orig_cc_hndl_mean"]).all()
     assert (comp["orig_cc_hndl_mean"] <= comp["cc_coherent_scen_high"]).all()
+    fsum = json.loads((RESULTS / "framework_summary.json").read_text(encoding="utf-8"))
+    assert fsum["coherent_deterministic_scenarios"] == 13
 
 
 def test_required_deliverables_exist():
@@ -247,8 +251,6 @@ def test_required_deliverables_exist():
         "results/missingness_summary.json",
         "results/sensitivity_scenarios.csv",
         "results/sensitivity_sector_ranks.csv",
-        "results/sensitivity_sobol_indices.csv",
-        "results/sensitivity_sobol_convergence.csv",
         "results/sensitivity_summary.json",
         "results/temporal_cohort_trajectories.csv",
         "results/temporal_transitions_by_snapshot.csv",
@@ -258,7 +260,7 @@ def test_required_deliverables_exist():
         "results/framework_dimension_breakdown.csv",
         "results/framework_summary.json",
         "results/fig1_missingness_manski_bounds.png",
-        "results/fig2_hndl_sensitivity_and_sobol.png",
+        "results/fig2_measurement_scenarios.png",
         "results/fig3_temporal_trajectories_and_clustering.png",
         "results/fig4_framework_uncertainty_comparison.png",
         "reports/literature_review.md",
@@ -270,6 +272,8 @@ def test_required_deliverables_exist():
         "reports/final_scientific_audit.md",
         "reports/reference_verification.md",
         "reports/corrections_log.md",
+        "reports/revision_audit.md",
+        "INTERVIEW_GUIDE.md",
         "paper/main.tex",
         "paper/references.bib",
         "paper/preprint.pdf",

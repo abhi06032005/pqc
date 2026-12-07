@@ -1,8 +1,7 @@
 {
   "latest_snapshot_id": "2026-11-30",
   "total_sites": 489,
-  "coherent_deterministic_scenarios": 10,
-  "coherent_mc_reps": 2000,
+  "coherent_deterministic_scenarios": 13,
   "conflations_exposed": {
     "pq_default_receiving_grade_F_due_to_cert": 2,
     "grade_A_plus_or_A_still_100pct_classical_cert": 274,
@@ -19,9 +18,7 @@
     "joint_coherent_envelope_overlapping_pairs": 26,
     "joint_coherent_envelope_overlapping_pct": 57.78,
     "within_scenario_deterministic_rank_reversal_pairs": 11,
-    "within_scenario_deterministic_rank_reversal_pct": 24.44,
-    "within_draw_mc_rank_reversal_ge5pct_pairs": 13,
-    "within_draw_mc_manski_overlap_ge50pct_pairs": 4
+    "within_scenario_deterministic_rank_reversal_pct": 24.44
   },
-  "epistemic_disclaimer": "Without independent ground-truth organizational data retention lifetimes or compromise outcomes, neither the upstream HNDL score nor the 5D framework claims superior predictive accuracy; evaluating all sectors under coherent global scenarios avoids mixing incompatible parameter extremes."
+  "epistemic_disclaimer": "Without independent ground-truth organizational data retention lifetimes or compromise outcomes, neither the upstream HNDL score nor this reporting framework claims superior predictive accuracy. The scenario envelope contains only the 13 stated choices; it is not a probability interval, and different choices could produce different bounds."
 }
