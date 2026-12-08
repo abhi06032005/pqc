@@ -28,3 +28,7 @@ Thumbs.db
 *.fdb_latexmk
 *.synctex.gz
 *.xdv
+
+# Local site-level outputs; regenerate from pinned upstream data.
+/data/raw/
+/data/processed/master_dataset.csv

@@ -1,4 +1,4 @@
-"""Independent raw-JSON recomputation verifier (bypasses master_dataset.csv completely)."""
+"""Direct raw-JSON recomputation verifier (bypasses master_dataset.csv; shares scoring helpers)."""
 from __future__ import annotations
 
 import json

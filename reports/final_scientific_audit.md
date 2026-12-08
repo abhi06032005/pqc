@@ -6,8 +6,8 @@ The evidence supports a tightly scoped measurement audit of one public dataset. 
 
 ## Verified findings
 
-- Independent recomputation matches the source grades and HNDL scores for all 3,918 raw records.
-- In one transition, previously classical endpoints had a 15.6% failure rate versus 1.2% for PQ-default endpoints (Fisher's exact p = 1.75 × 10⁻⁹). This association is not causal evidence.
+- Direct raw-JSON recomputation (using shared scoring functions) matches the source grades and HNDL scores for all 3,918 raw records.
+- In one transition, previously classical endpoints had a 15.6% failure rate versus 1.2% for PQ-default endpoints (Fisher's exact p = 1.75 × 10⁻⁹). The unadjusted test assumes independent endpoints and is exploratory because infrastructure is shared; the difference is not causal evidence.
 - The latest cohort has 43 missing outcomes. Worst-case/best-case PQ adoption is 56.44% to 65.24%.
 - The 446 latest reachable endpoints include 207 with one of five provider labels and 239 unclassified endpoints. They are not all CDN-hosted.
 - Eleven of 28 persistent PQ switches shared a proxy banner. This supports cautious language about a common infrastructure pattern, not attribution of a coordinated decision.

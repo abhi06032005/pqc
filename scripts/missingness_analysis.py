@@ -270,11 +270,7 @@ def run_missingness_analysis() -> dict[str, object]:
         "sector_pairs_with_overlapping_manski_hndl_bounds": hndl_overlap_pairs,
         "max_sector_manski_pq_width_pp": float(sec_df["manski_pq_width_pp"].max()),
         "max_sector_naive_zero_inflation_pp": float(sec_df["naive_zero_inflation_pp"].max()),
-        "missingness_mechanism_note": (
-            "Rejection of MCAR via sector exact test and Fisher differential attrition establishes that missingness "
-            "depends on observed sector and prior TLS posture (incompatible with MCAR), but observed data alone cannot "
-            "distinguish MAR from MNAR (Little & Rubin, 2019). Manski bounds are reported because they hold without either assumption."
-        ),
+        "missingness_mechanism_note": "The sector contingency test and differential scan-failure test are exploratory and unadjusted for shared infrastructure. The observed rates differ by sector and previously observed key exchange; the tests alone do not establish a missingness mechanism or distinguish MAR from MNAR. Worst-case/best-case bounds require neither assumption.",
     }
     (RESULTS / "missingness_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

@@ -21,17 +21,17 @@
   "sector_missingness_total_cells": 20,
   "sector_missingness_min_expected_cell": 1.319,
   "sector_missingness_mc_exact_resamples": 100000,
-  "sector_missingness_mc_exact_pvalue": 9.99990000099999e-06,
+  "sector_missingness_mc_exact_pvalue": 0.00000999990000099999,
   "longitudinal_cochran_q_stable_7": 105.225,
   "longitudinal_cochran_q_dof": 6,
   "longitudinal_cochran_q_pvalue": 2.0334998034892587e-20,
   "s2_to_s3_mcnemar_reachability_dropped": 38,
   "s2_to_s3_mcnemar_reachability_gained": 3,
-  "s2_to_s3_mcnemar_reachability_pvalue": 1.0479197953827679e-08,
+  "s2_to_s3_mcnemar_reachability_pvalue": 1.0479197953827679e-8,
   "s2_to_s3_attrition_among_s2_pq_pct": 1.195,
   "s2_to_s3_attrition_among_s2_classical_pct": 15.556,
   "s2_to_s3_attrition_fisher_odds_ratio": 0.0657,
-  "s2_to_s3_attrition_fisher_pvalue": 1.753572586168941e-09,
+  "s2_to_s3_attrition_fisher_pvalue": 1.753572586168941e-9,
   "s2_to_s3_cc_jump_pp": 5.319,
   "s2_vs_s3_manski_pq_overlap": true,
   "s2_vs_s8_manski_pq_overlap": false,
@@ -40,5 +40,5 @@
   "sector_pairs_with_overlapping_manski_hndl_bounds": 5,
   "max_sector_manski_pq_width_pp": 30.526,
   "max_sector_naive_zero_inflation_pp": 30.526,
-  "missingness_mechanism_note": "Rejection of MCAR via sector exact test and Fisher differential attrition establishes that missingness depends on observed sector and prior TLS posture (incompatible with MCAR), but observed data alone cannot distinguish MAR from MNAR (Little & Rubin, 2019). Manski bounds are reported because they hold without either assumption."
+  "missingness_mechanism_note": "The sector contingency test and differential scan-failure test are exploratory and unadjusted for shared infrastructure. The observed rates differ by sector and previously observed key exchange; the tests alone do not establish a missingness mechanism or distinguish MAR from MNAR. Worst-case/best-case bounds require neither assumption."
 }
