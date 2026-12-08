@@ -6,7 +6,7 @@ This audit covers the public [Q-Day India repository](https://github.com/Jyotirm
 
 ## Dataset size
 
-- Dated snapshots: **8**; timestamps run from 2026-10-21T16:35:02Z to 2026-11-30T13:47:19Z (39 days).
+- Dated snapshots: **8**; timestamps run from 2026-10-21T16:35:02Z to 2026-11-30T13:47:19Z (approximately 40 days).
 - Website observations: **3,918**; unique pseudonymous website IDs: **570**; source sectors: **10**.
 - Source JSON leaf fields observed: **47** (see data_dictionary.csv).
 - Unreachable observations: **311 / 3,918 (7.94%)**. These are failed/missing TLS measurements, not zero-risk outcomes.
@@ -32,4 +32,4 @@ The source code maps an ungraded/null grade to HNDL exposure 0, so failed observ
 
 ## Limitations
 
-The evidence covers a target list, one public TLS endpoint per hostname, eight snapshots over 39 days, and one recorded Go scanner version string despite an upstream scanner code change between snapshots 1 and 2. The initial two snapshots have roster differences: 81 initial sites disappear and 75 enter; the roster is unchanged across later snapshots (True). Repeated rows for one website are dependent; temporal comparisons therefore use the stable roster beginning with 2026-10-22, and require site-level and infrastructure-cluster-aware methods. Sector counts are imbalanced, reachability varies sharply across vantage points and sectors, CDN labels are heuristic response-header classifications with 53.59% unknown among reachable latest sites (distinguishing no header match vs HEAD failure), and traffic may terminate at a CDN rather than the origin. See Phase 2 reports for detailed experiments.
+The evidence covers a target list, one public TLS endpoint per hostname, eight snapshots over approximately 40 days, and one recorded Go scanner version string despite an upstream scanner code change between snapshots 1 and 2. The initial two snapshots have roster differences: 81 initial sites disappear and 75 enter; the roster is unchanged across later snapshots (True). Repeated rows for one website are dependent; temporal comparisons therefore use the stable roster beginning with 2026-10-22, and require site-level and infrastructure-cluster-aware methods. Sector counts are imbalanced, reachability varies sharply across vantage points and sectors, CDN labels are heuristic response-header classifications with 53.59% unknown among reachable latest sites (distinguishing no header match vs HEAD failure), and traffic may terminate at a CDN rather than the origin. See Phase 2 reports for detailed experiments.
